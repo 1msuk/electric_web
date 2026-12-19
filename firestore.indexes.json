@@ -1,0 +1,29 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "requests",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "category", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": [
+    {
+      "collectionGroup": "requests",
+      "fieldPath": "thumb",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "requests",
+      "fieldPath": "description",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "photos",
+      "fieldPath": "data",
+      "indexes": []
+    }
+  ]
+}

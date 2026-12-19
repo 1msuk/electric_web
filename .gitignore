@@ -1,0 +1,25 @@
+# 의존성 / 빌드 산출물
+node_modules/
+dist/
+.vite/
+
+# 환경 변수: 실제 키가 담긴 파일은 절대 커밋하지 않는다 (.env.example만 공개)
+.env
+.env.*
+!.env.example
+
+# Firebase CLI 로컬 캐시 / 서비스 계정 키
+.firebase/
+.firebaserc
+firebase-debug*.log
+firestore-debug*.log
+*serviceAccount*.json
+*-adminsdk-*.json
+
+# 로그 / OS / 에디터
+npm-debug.log*
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
