@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { CATEGORIES, LIMITS, todayISO, validateRequestInput } from '../lib/validators.js';
 import { LockIcon } from './Icons.jsx';
 import Modal from './Modal.jsx';
+import { Field, ariaFor } from './common.jsx';
+import { useApp } from '../context/AppContext.jsx';
 import PhotoPicker from './PhotoPicker.jsx';
 
 const INITIAL = {
@@ -16,23 +18,8 @@ const INITIAL = {
   photos: [],
 };
 
-/** 공통 입력 필드 래퍼: 라벨·오류 메시지·aria 연결 */
-function Field({ id, label, error, hint, children }) {
-  return (
-    <div className={`field${error ? ' field--invalid' : ''}`}>
-      <label htmlFor={id}>{label}</label>
-      {children}
-      {hint && !error && <p className="hint">{hint}</p>}
-      {error && (
-        <p className="field-error" id={`${id}-error`}>
-          {error}
-        </p>
-      )}
-    </div>
-  );
-}
-
-export default function RequestForm({ repo, onClose, onCreated }) {
+export default function RequestForm({ onClose, onCreated }) {
+  const { repo } = useApp();
   const [form, setForm] = useState(INITIAL);
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
@@ -44,10 +31,7 @@ export default function RequestForm({ repo, onClose, onCreated }) {
     if (errors[key]) setErrors((er) => ({ ...er, [key]: undefined }));
   };
 
-  const aria = (key) => ({
-    'aria-invalid': Boolean(errors[key]),
-    'aria-describedby': errors[key] ? `${key}-error` : undefined,
-  });
+  const aria = (key) => ariaFor(errors, key);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -61,7 +45,7 @@ export default function RequestForm({ repo, onClose, onCreated }) {
     setSubmitting(true);
     setSubmitError('');
     try {
-      const id = await repo.create(form, form.photos);
+      const id = await repo.requests.create(form, form.photos);
       onCreated(id);
     } catch (err) {
       setSubmitError(err.message || '등록에 실패했습니다.');

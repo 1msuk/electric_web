@@ -1,7 +1,7 @@
-import { BoltIcon, MoonIcon, PlusIcon, SunIcon } from './Icons.jsx';
+import { BoltIcon, LockIcon, MoonIcon, PlusIcon, SunIcon } from './Icons.jsx';
 
 /** 애플 스타일 반투명(블러) 상단 내비게이션 */
-export default function NavBar({ businessName, theme, onToggleTheme, onCreate }) {
+export default function NavBar({ businessName, theme, onToggleTheme, onCreate, isAdmin, onAdminPage }) {
   return (
     <nav className="nav">
       <div className="nav-inner">
@@ -12,10 +12,20 @@ export default function NavBar({ businessName, theme, onToggleTheme, onCreate })
           {businessName}
         </a>
         <div className="nav-links">
-          <a href="#services">서비스</a>
+          <a href="#best">시공 사례</a>
+          <a href="#schedule">진행 일정</a>
           <a href="#board">의뢰 게시판</a>
+          <a href="#reviews">후기</a>
         </div>
         <div className="nav-actions">
+          <a
+            href="#admin"
+            className={`icon-btn${isAdmin ? ' icon-btn--admin' : ''}${onAdminPage ? ' is-active' : ''}`}
+            aria-label={isAdmin ? '관리자 대시보드' : '관리자 로그인'}
+            title={isAdmin ? '관리자 대시보드' : '관리자 로그인'}
+          >
+            <LockIcon width={18} height={18} />
+          </a>
           <button
             type="button"
             className="icon-btn"

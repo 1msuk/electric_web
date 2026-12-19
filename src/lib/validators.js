@@ -17,12 +17,25 @@ export const CATEGORY_MAP = Object.freeze(
   Object.fromEntries(CATEGORIES.map((c) => [c.id, c])),
 );
 
+/** 의뢰 진행 상태: 접수 → 진행 중 → 해결 완료 (관리자만 변경) */
+export const STATUSES = Object.freeze([
+  { id: 'open', label: '접수' },
+  { id: 'progress', label: '진행 중' },
+  { id: 'done', label: '해결 완료' },
+]);
+export const STATUS_MAP = Object.freeze(Object.fromEntries(STATUSES.map((s) => [s.id, s])));
+
 export const LIMITS = Object.freeze({
   title: [2, 40],
   region: [2, 30],
   description: [10, 1000],
   nickname: [1, 12],
   maxPhotos: 3,
+  scheduleTitle: [2, 40],
+  scheduleNote: [0, 300],
+  reviewContent: [5, 500],
+  showcaseTitle: [2, 40],
+  showcaseSummary: [10, 600],
 });
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -31,6 +44,14 @@ const PHONE_RE = /^01[016789]\d{7,8}$/;
 
 /** 하이픈·공백을 제거해 숫자만 남긴다. */
 export const normalizePhone = (value) => String(value || '').replace(/\D/g, '');
+
+/** 관리자 화면용 전체 번호 표시: 010-1234-5678 */
+export const formatPhone = (value) => {
+  const p = normalizePhone(value);
+  if (p.length === 11) return `${p.slice(0, 3)}-${p.slice(3, 7)}-${p.slice(7)}`;
+  if (p.length === 10) return `${p.slice(0, 3)}-${p.slice(3, 6)}-${p.slice(6)}`;
+  return p;
+};
 
 /** 화면 표시용 마스킹: 010-****-5678 */
 export const maskPhone = (value) => {
@@ -92,4 +113,56 @@ export function todayISO() {
   const d = new Date();
   const pad = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** 관리자 일정 검증: 종료 예정일은 시작일 이후여야 한다. */
+export function validateScheduleInput(input) {
+  const errors = {};
+  const t = lengthError(String(input.title || ''), LIMITS.scheduleTitle, '작업명');
+  if (t) errors.title = t;
+  const r = lengthError(String(input.region || ''), LIMITS.region, '지역');
+  if (r) errors.region = r;
+  if (!DATE_RE.test(input.startDate || '')) errors.startDate = '시작일을 선택해 주세요.';
+  if (!DATE_RE.test(input.endDate || '')) errors.endDate = '종료 예정일을 선택해 주세요.';
+  else if (input.startDate && input.endDate < input.startDate) {
+    errors.endDate = '종료 예정일은 시작일 이후여야 합니다.';
+  }
+  if (String(input.note || '').length > LIMITS.scheduleNote[1]) {
+    errors.note = `메모는 ${LIMITS.scheduleNote[1]}자 이하로 입력해 주세요.`;
+  }
+  return errors;
+}
+
+/** 고객 후기 검증 */
+export function validateReviewInput(input) {
+  const errors = {};
+  if (!Number.isInteger(input.rating) || input.rating < 1 || input.rating > 5) {
+    errors.rating = '별점을 선택해 주세요.';
+  }
+  const c = lengthError(String(input.content || ''), LIMITS.reviewContent, '후기');
+  if (c) errors.content = c;
+  const n = lengthError(String(input.nickname || ''), LIMITS.nickname, '닉네임');
+  if (n) errors.nickname = n;
+  return errors;
+}
+
+/** 베스트 사례 검증 */
+export function validateShowcaseInput(input) {
+  const errors = {};
+  const t = lengthError(String(input.title || ''), LIMITS.showcaseTitle, '제목');
+  if (t) errors.title = t;
+  const s = lengthError(String(input.summary || ''), LIMITS.showcaseSummary, '소개 글');
+  if (s) errors.summary = s;
+  const r = lengthError(String(input.region || ''), LIMITS.region, '지역');
+  if (r) errors.region = r;
+  if (!CATEGORY_MAP[input.category]) errors.category = '작업 분류를 선택해 주세요.';
+  if ((input.photos || []).length > LIMITS.maxPhotos) errors.photos = '사진은 최대 3장입니다.';
+  return errors;
+}
+
+/** 두 날짜(YYYY-MM-DD) 사이 일수 */
+export function daysBetween(from, to) {
+  const a = new Date(`${from}T00:00:00`);
+  const b = new Date(`${to}T00:00:00`);
+  return Math.round((b - a) / 86_400_000);
 }

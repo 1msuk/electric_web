@@ -1,73 +1,84 @@
 import { useCallback, useEffect, useState } from 'react';
 import { businessInfo } from './config/env.js';
+import { AppProvider, useApp } from './context/AppContext.jsx';
+import { useAsyncList } from './hooks/useAsyncList.js';
 import { useRequests } from './hooks/useRequests.js';
 import { useTheme } from './hooks/useTheme.js';
-import { getRepository } from './repositories/index.js';
+import AdminPage from './components/admin/AdminPage.jsx';
 import Hero from './components/Hero.jsx';
 import NavBar from './components/NavBar.jsx';
 import RequestBoard from './components/RequestBoard.jsx';
 import RequestDetail from './components/RequestDetail.jsx';
 import RequestForm from './components/RequestForm.jsx';
+import ReviewSection from './components/ReviewSection.jsx';
+import ScheduleSection from './components/ScheduleSection.jsx';
+import ShowcaseSection from './components/ShowcaseSection.jsx';
 
 const DETAIL_HASH = /^#request\/([\w-]{1,64})$/;
 
-/** URL 해시(#request/{id}) ↔ 상세 모달 동기화: 링크 공유 및 뒤로가기 지원 */
-function useHashDetail() {
-  const read = () => DETAIL_HASH.exec(window.location.hash)?.[1] ?? null;
-  const [id, setId] = useState(read);
+/**
+ * 해시 기반 라우팅 (GitHub Pages 는 서버 리라이트가 없어 History API 라우팅 시 새로고침 404 발생)
+ *  #admin          → 관리자 페이지
+ *  #request/{id}   → 상세 모달 (현재 페이지 위에 표시)
+ *  그 외(#board 등) → 홈의 섹션 앵커
+ */
+function useHashRoute() {
+  const parse = () => {
+    const h = window.location.hash;
+    return { page: h.startsWith('#admin') ? 'admin' : 'home', detailId: DETAIL_HASH.exec(h)?.[1] ?? null };
+  };
+  const [route, setRoute] = useState(parse);
+  const [page, setPage] = useState(route.page);
+
   useEffect(() => {
-    const onHash = () => setId(read());
+    const onHash = () => {
+      const next = parse();
+      setRoute(next);
+      // 상세 모달은 현재 페이지(홈/관리자) 위에 띄운다.
+      if (!next.detailId) setPage(next.page);
+    };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
-  const open = useCallback((next) => {
-    window.location.hash = `request/${next}`;
+
+  const openDetail = useCallback((id) => {
+    window.location.hash = `request/${id}`;
   }, []);
-  const close = useCallback(() => {
-    // 해시를 지우되 스크롤 위치가 튀지 않도록 history API 사용
-    history.pushState('', document.title, window.location.pathname + window.location.search);
-    setId(null);
-  }, []);
-  return [id, open, close];
+  const closeDetail = useCallback(() => {
+    const back = page === 'admin' ? '#admin' : '';
+    history.pushState('', document.title, window.location.pathname + window.location.search + back);
+    setRoute({ page, detailId: null });
+  }, [page]);
+
+  return { page, detailId: route.detailId, openDetail, closeDetail };
 }
 
-export default function App() {
+function Shell() {
   const { theme, toggle } = useTheme();
-  const [repo, setRepo] = useState(null);
-  const [uid, setUid] = useState(null);
-  const [bootError, setBootError] = useState('');
+  const { repo, session, notify, invalidate, dataVersion } = useApp();
+  const { page, detailId, openDetail, closeDetail } = useHashRoute();
   const [category, setCategory] = useState('all');
   const [formOpen, setFormOpen] = useState(false);
-  const [toast, setToast] = useState('');
-  const [detailId, openDetail, closeDetail] = useHashDetail();
 
-  // 저장소 초기화 + 익명 사용자 확보 (실패해도 열람은 가능하도록 분리 처리)
-  useEffect(() => {
-    getRepository()
-      .then(async (r) => {
-        setRepo(r);
-        try {
-          setUid(await r.ensureUser());
-        } catch (e) {
-          setBootError(e.message);
-        }
-      })
-      .catch(() => setBootError('서비스를 초기화하지 못했습니다.'));
-  }, []);
+  const list = useRequests(repo, { category, version: dataVersion });
+  const reviews = useAsyncList(() => repo?.reviews.list({ pageSize: 9 }), [repo, dataVersion]);
+  const doneCount = useAsyncList(() => repo?.requests.countDone().then((n) => [n]), [repo, dataVersion]);
 
-  const list = useRequests(repo, category);
+  // 홍보용 통계: 평균 별점은 최근 후기 기준
+  const avg = reviews.items.length
+    ? reviews.items.reduce((sum, r) => sum + r.rating, 0) / reviews.items.length
+    : 0;
+  const stats = { done: doneCount.items[0] ?? 0, avg, reviews: reviews.items.length };
 
   useEffect(() => {
-    if (!toast) return undefined;
-    const t = setTimeout(() => setToast(''), 3200);
-    return () => clearTimeout(t);
-  }, [toast]);
+    if (page === 'admin') window.scrollTo(0, 0);
+  }, [page]);
 
   const handleCreated = (id) => {
     setFormOpen(false);
-    setToast('의뢰가 등록되었어요. 곧 연락드릴게요!');
+    notify('의뢰가 등록되었어요. 곧 연락드릴게요!');
     if (category !== 'all') setCategory('all');
-    else list.refresh();
+    invalidate();
     openDetail(id);
   };
 
@@ -78,24 +89,40 @@ export default function App() {
         theme={theme}
         onToggleTheme={toggle}
         onCreate={() => setFormOpen(true)}
+        isAdmin={session.isAdmin}
+        onAdminPage={page === 'admin'}
       />
 
       {repo?.mode === 'demo' && (
         <div className="demo-banner" role="status">
-          데모 모드: Firebase 설정 전이라 의뢰가 이 브라우저에만 저장됩니다.
+          데모 모드: Firebase 연결 전이라 데이터가 이 브라우저에만 저장됩니다.
+        </div>
+      )}
+      {session.isAdmin && page !== 'admin' && (
+        <div className="admin-banner">
+          관리자로 로그인 중 · <a href="#admin">대시보드로 이동</a>
         </div>
       )}
 
       <main>
-        <Hero business={businessInfo} onCreate={() => setFormOpen(true)} />
-        {bootError && <div className="notice notice--error container">{bootError}</div>}
-        <RequestBoard
-          category={category}
-          onCategory={setCategory}
-          list={list}
-          onOpen={openDetail}
-          onCreate={() => setFormOpen(true)}
-        />
+        {page === 'admin' ? (
+          <AdminPage onOpen={openDetail} />
+        ) : (
+          <>
+            <Hero business={businessInfo} onCreate={() => setFormOpen(true)} />
+            {session.error && <div className="notice notice--error container">{session.error}</div>}
+            <ShowcaseSection stats={stats} />
+            <ScheduleSection />
+            <RequestBoard
+              category={category}
+              onCategory={setCategory}
+              list={list}
+              onOpen={openDetail}
+              onCreate={() => setFormOpen(true)}
+            />
+            <ReviewSection reviews={reviews} />
+          </>
+        )}
       </main>
 
       <footer className="footer">
@@ -104,29 +131,29 @@ export default function App() {
         </p>
       </footer>
 
-      {formOpen && repo && (
-        <RequestForm repo={repo} onClose={() => setFormOpen(false)} onCreated={handleCreated} />
-      )}
+      {formOpen && repo && <RequestForm onClose={() => setFormOpen(false)} onCreated={handleCreated} />}
 
       {detailId && repo && (
         <RequestDetail
           key={detailId}
-          repo={repo}
           requestId={detailId}
-          currentUid={uid}
           onClose={closeDetail}
           onChanged={list.patchItem}
           onDeleted={(id) => {
             list.removeItem(id);
             closeDetail();
-            setToast('의뢰를 삭제했어요.');
+            notify('의뢰를 삭제했어요.');
           }}
         />
       )}
-
-      <div className={`toast${toast ? ' toast--show' : ''}`} role="status" aria-live="polite">
-        {toast}
-      </div>
     </>
+  );
+}
+
+export default function App() {
+  return (
+    <AppProvider>
+      <Shell />
+    </AppProvider>
   );
 }

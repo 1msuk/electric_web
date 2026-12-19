@@ -1,21 +1,7 @@
 import { memo } from 'react';
 import { CATEGORY_MAP } from '../lib/validators.js';
 import { CameraIcon, PinIcon } from './Icons.jsx';
-
-export const formatRelative = (date) => {
-  const diff = (Date.now() - date.getTime()) / 1000;
-  if (diff < 60) return '방금 전';
-  if (diff < 3600) return `${Math.floor(diff / 60)}분 전`;
-  if (diff < 86400) return `${Math.floor(diff / 3600)}시간 전`;
-  if (diff < 86400 * 7) return `${Math.floor(diff / 86400)}일 전`;
-  return date.toLocaleDateString('ko-KR');
-};
-
-export const StatusBadge = ({ status }) => (
-  <span className={`badge ${status === 'done' ? 'badge--done' : 'badge--open'}`}>
-    {status === 'done' ? '완료' : '접수'}
-  </span>
-);
+import { StatusBadge, formatRelative } from './common.jsx';
 
 /**
  * 게시물 카드. memo 로 감싸 목록 갱신 시 변경되지 않은 카드의 재렌더링을 막는다.

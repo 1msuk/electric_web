@@ -1,20 +1,19 @@
 /**
  * 저장소 팩토리 (Repository 패턴).
- * UI 는 구현체를 모른 채 동일한 인터페이스만 사용하므로,
- * 추후 Supabase/자체 API 로 교체해도 컴포넌트 수정이 필요 없다.
- *
- * Firebase 구현체는 동적 import 로 불러와 데모 모드에서는 SDK 를 다운로드하지 않는다.
+ * UI 는 { auth, requests, reviews, schedules, showcases } 인터페이스만 알고,
+ * 구현체(Firebase / 데모)는 환경 변수 유무로 결정된다.
+ * Firebase 구현체는 동적 import 로 불러와 데모 모드에서는 SDK 를 내려받지 않는다.
  */
 import { isFirebaseConfigured } from '../config/env.js';
-import { localRequestRepository } from './localRequestRepository.js';
+import { localRepository } from './localRepository.js';
 
 let repoPromise = null;
 
 export function getRepository() {
   if (!repoPromise) {
     repoPromise = isFirebaseConfigured
-      ? import('./firebaseRequestRepository.js').then((m) => m.firebaseRequestRepository)
-      : Promise.resolve(localRequestRepository);
+      ? import('./firebaseRepository.js').then((m) => m.firebaseRepository)
+      : Promise.resolve(localRepository);
   }
   return repoPromise;
 }
