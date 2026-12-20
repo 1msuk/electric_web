@@ -103,9 +103,13 @@ npm run dev
 
 ### GitHub Pages 배포
 
-저장소 **Settings → Secrets and variables → Actions** 에 아래 Secrets 를 등록하면 `main` push 시 자동 배포됩니다.
+저장소 **Settings → Secrets and variables → Actions** 에 Secret 을 등록하면 `main` push 시 자동 배포됩니다.
 
-`VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID`, `VITE_CONTACT_PHONE`(선택)
+| Secret | 값 |
+| --- | --- |
+| `FIREBASE_WEB_CONFIG` (권장) | 콘솔의 `firebaseConfig` 객체를 JSON 으로 (`{"apiKey":"...","authDomain":"...",...}`) |
+| `VITE_FIREBASE_*` 6개 (대안) | 개별 값. JSON Secret 이 있으면 무시됨 |
+| `VITE_CONTACT_PHONE` (선택) | 상단 전화 상담 번호 |
 
 > Firebase 웹 API 키는 브라우저에 노출되는 식별자이며 실제 보호는 보안 규칙이 담당합니다. 그래도 저장소에 커밋하지 않고 Secrets 로 관리해 키 교체·환경 분리를 쉽게 합니다. Google Cloud 콘솔에서 API 키에 **HTTP 리퍼러 제한**(`1msuk.github.io/*`)을 거는 것을 권장합니다.
 

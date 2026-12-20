@@ -5,13 +5,32 @@
  */
 const env = import.meta.env;
 
+/**
+ * Firebase 웹 설정.
+ * 1) VITE_FIREBASE_CONFIG: 콘솔의 firebaseConfig 를 JSON 문자열 하나로 받는 방식 (GitHub Secret 1개로 관리)
+ * 2) VITE_FIREBASE_* 개별 변수 방식 (로컬 .env.local 에서 편리)
+ * 둘 다 있으면 1)을 우선한다.
+ */
+function parseConfigJson(raw) {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    console.warn('[env] VITE_FIREBASE_CONFIG 가 올바른 JSON 이 아닙니다. 개별 변수로 대체합니다.');
+    return null;
+  }
+}
+
+const fromJson = parseConfigJson(env.VITE_FIREBASE_CONFIG);
+
 export const firebaseConfig = Object.freeze({
-  apiKey: env.VITE_FIREBASE_API_KEY,
-  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId: env.VITE_FIREBASE_APP_ID,
+  apiKey: fromJson?.apiKey ?? env.VITE_FIREBASE_API_KEY,
+  authDomain: fromJson?.authDomain ?? env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: fromJson?.projectId ?? env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: fromJson?.storageBucket ?? env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: fromJson?.messagingSenderId ?? env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: fromJson?.appId ?? env.VITE_FIREBASE_APP_ID,
 });
 
 /** 필수 키가 모두 있을 때만 Firebase 모드로 동작한다. */

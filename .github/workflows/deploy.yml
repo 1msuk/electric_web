@@ -33,6 +33,9 @@ jobs:
       - name: Build
         run: npm run build
         env:
+          # 권장: firebaseConfig 전체를 JSON 으로 담은 Secret 1개
+          VITE_FIREBASE_CONFIG: ${{ secrets.FIREBASE_WEB_CONFIG }}
+          # 대안: 개별 Secret (둘 다 있으면 JSON 우선)
           VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
           VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
           VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
