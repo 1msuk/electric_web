@@ -11,13 +11,27 @@ const env = import.meta.env;
  * 2) VITE_FIREBASE_* 개별 변수 방식 (로컬 .env.local 에서 편리)
  * 둘 다 있으면 1)을 우선한다.
  */
+/**
+ * 콘솔에 표시되는 스니펫을 그대로 붙여 넣어도 동작하도록 관대하게 파싱한다.
+ *   const firebaseConfig = { apiKey: "...", ... };  (JS 객체 리터럴)
+ *   {"apiKey":"...", ...}                            (순수 JSON)
+ * 정규식으로 따옴표 없는 키를 JSON 키로 바꿀 뿐 eval 은 사용하지 않는다(코드 실행 위험 없음).
+ */
 function parseConfigJson(raw) {
   if (!raw) return null;
+  const start = raw.indexOf('{');
+  const end = raw.lastIndexOf('}');
+  if (start < 0 || end <= start) return null;
+  const body = raw
+    .slice(start, end + 1)
+    .replace(/(^|\s)\/\/[^\n]*/g, '$1') // 한 줄 주석 제거 ("https://" 같은 값 안의 // 는 보존)
+    .replace(/([{,]\s*)([A-Za-z_$][\w$]*)\s*:/g, '$1"$2":') // 키에 따옴표 추가
+    .replace(/,\s*}/g, '}'); // 마지막 쉼표 제거
   try {
-    const parsed = JSON.parse(raw);
+    const parsed = JSON.parse(body);
     return parsed && typeof parsed === 'object' ? parsed : null;
   } catch {
-    console.warn('[env] VITE_FIREBASE_CONFIG 가 올바른 JSON 이 아닙니다. 개별 변수로 대체합니다.');
+    console.warn('[env] VITE_FIREBASE_CONFIG 를 해석하지 못했습니다. 개별 변수로 대체합니다.');
     return null;
   }
 }
