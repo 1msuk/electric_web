@@ -1,6 +1,9 @@
 <div align="center">
 
-<img src="public/logo-full.png" alt="원석전기 WONSEOK ELECTRIC" width="120" />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-full-white.png" />
+  <img src="public/logo-full.png" alt="원석전기 WONSEOK ELECTRIC" width="120" />
+</picture>
 
 # 원석전기 작업 의뢰 플랫폼
 
