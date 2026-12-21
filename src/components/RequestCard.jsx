@@ -29,6 +29,7 @@ function RequestCard({ request, onOpen }) {
         <div className="card-meta">
           <StatusBadge status={request.status} />
           <span className="chip-mini">{category?.label ?? '기타'}</span>
+          {request.sample && <span className="chip-mini chip-sample">예시</span>}
         </div>
         <h3 className="card-title">{request.title}</h3>
         <p className="card-desc">{request.description}</p>

@@ -31,6 +31,7 @@ import {
   query,
   serverTimestamp,
   startAfter,
+  Timestamp,
   updateDoc,
   where,
   writeBatch,
@@ -89,6 +90,7 @@ const requestModel = (snap) => {
     photoCount: d.photoCount,
     thumb: d.thumb,
     uid: d.uid,
+    sample: d.sample === true,
     createdAt: toDate(d.createdAt) ?? new Date(),
   };
 };
@@ -197,6 +199,7 @@ const requestsApi = {
         thumb: photos[0]?.thumb ?? '',
         uid,
         createdAt: serverTimestamp(),
+        sample: false,
       });
       photos.forEach((p, i) => batch.set(doc(db, 'requests', ref.id, 'photos', String(i)), { data: p.full }));
       batch.set(doc(db, 'requests', ref.id, 'private', 'contact'), {
@@ -207,6 +210,42 @@ const requestsApi = {
       await batch.commit();
       return ref.id;
     }, '의뢰 등록에 실패했습니다.'),
+
+  /**
+   * 관리자 전용: 예시 의뢰 1건 등록 (sample: true, 상태·등록 시각 지정).
+   * 연락처는 만들지 않는다. 규칙의 "관리자 예시 경로"만 통과한다.
+   */
+  createSample: (input, photos, { createdAt, completedAt }) =>
+    run(async () => {
+      const uid = auth.currentUser?.uid;
+      const batch = writeBatch(db);
+      const ref = doc(collection(db, 'requests'));
+      batch.set(ref, {
+        title: input.title,
+        category: input.category,
+        region: input.region,
+        description: input.description,
+        nickname: input.nickname,
+        preferredDate: input.preferredDate || '',
+        status: input.status,
+        completedAt: completedAt ? Timestamp.fromDate(completedAt) : null,
+        photoCount: photos.length,
+        thumb: photos[0]?.thumb ?? '',
+        uid,
+        createdAt: Timestamp.fromDate(createdAt),
+        sample: true,
+      });
+      photos.forEach((p, i) => batch.set(doc(db, 'requests', ref.id, 'photos', String(i)), { data: p.full }));
+      await batch.commit();
+      return ref.id;
+    }, '예시 의뢰를 등록하지 못했습니다.'),
+
+  /** 관리자 전용: 예시 의뢰 목록 (삭제용) */
+  listSamples: () =>
+    run(async () => {
+      const snap = await getDocs(query(collection(db, 'requests'), where('sample', '==', true)));
+      return snap.docs.map(requestModel);
+    }, '예시 의뢰를 불러오지 못했습니다.'),
 
   /** 관리자 전용: 접수 → 진행 중 → 해결 완료 */
   setStatus: (id, status) =>

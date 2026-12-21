@@ -31,6 +31,7 @@ const requestData = (uid, extra = {}) => ({
   thumb: JPEG,
   uid,
   createdAt: serverTimestamp(),
+  sample: false,
   ...extra,
 });
 
@@ -97,6 +98,17 @@ describe('의뢰', () => {
     await createRequestBatch(customer(), 'customer');
     await assertFails(updateDoc(doc(customer(), 'requests', 'r1'), { status: 'done', completedAt: serverTimestamp() }));
     await assertSucceeds(updateDoc(doc(admin(), 'requests', 'r1'), { status: 'done', completedAt: serverTimestamp() }));
+  });
+
+  it('관리자만 예시 의뢰(sample)를 상태·시각 지정해 등록할 수 있다', async () => {
+    const sample = (uid) =>
+      requestData(uid, { sample: true, status: 'done', createdAt: new Date('2026-12-01'), completedAt: new Date('2026-12-03') });
+    await assertSucceeds(setDoc(doc(admin(), 'requests', 's1'), sample('admin1')));
+    await assertFails(setDoc(doc(customer(), 'requests', 's2'), sample('customer')));
+  });
+
+  it('고객은 sample 필드를 true 로 위장할 수 없다', async () => {
+    await assertFails(createRequestBatch(customer(), 'customer', 'r1', { sample: true }));
   });
 
   it('삭제는 작성자 본인과 관리자만 가능하다', async () => {

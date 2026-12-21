@@ -127,6 +127,11 @@ export default function RequestDetail({ requestId, onClose, onChanged, onDeleted
             <div className="card-meta">
               <StatusBadge status={request.status} />
               <span className="chip-mini">{category?.label ?? '기타'}</span>
+              {request.sample && (
+                <span className="chip-mini chip-sample" title="서비스 이해를 돕기 위한 예시 의뢰입니다">
+                  예시
+                </span>
+              )}
               <span className="muted">
                 {request.nickname} · {formatRelative(request.createdAt)}
               </span>

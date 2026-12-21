@@ -180,7 +180,7 @@ src/
     ├── Logo.jsx                  # 로고 · 로더 · 스플래시 제어
     └── ...                       # 게시판 · 상세 · 일정 · 후기 · 베스트 사례
 firestore.rules                   # 보안 규칙
-tests/firestore.rules.test.mjs    # 규칙 테스트 15건
+tests/firestore.rules.test.mjs    # 규칙 테스트 17건
 ```
 
 <br/>
@@ -321,7 +321,7 @@ sequenceDiagram
 
 - `@firebase/rules-unit-testing` 최신 v4 는 firebase 11+ 를 요구 → 프로젝트(firebase 10)와 호환되는 **v3 로 고정**
 - 최신 `firebase-tools` 는 Java 25+ 요구 → Java 21 환경과 호환되는 **v14 로 고정**, CI 에서도 `setup-java 21`
-- 로컬 환경에서 에뮬레이터 바이너리 다운로드가 막혀 **CI(GitHub Actions)에서 규칙 테스트 실행** → 15/15 통과
+- 로컬 환경에서 에뮬레이터 바이너리 다운로드가 막혀 **CI(GitHub Actions)에서 규칙 테스트 실행** → 17/17 통과
 </details>
 
 <details>
@@ -349,7 +349,7 @@ sequenceDiagram
 
 ## 7. 테스트 & CI/CD
 
-### 보안 규칙 테스트 (15건, Firestore Emulator)
+### 보안 규칙 테스트 (17건, Firestore Emulator)
 
 | 영역 | 검증 시나리오 |
 | --- | --- |
@@ -366,7 +366,7 @@ npm run test:rules   # Java 21 필요
 ```mermaid
 flowchart LR
     PUSH["git push main"] --> D1["npm ci"] --> D2["vite build<br/>Secrets 주입 · CSP 해시 주입"] --> D3["upload-pages-artifact"] --> D4["deploy-pages"]
-    PUSH -- "rules · tests 변경 시" --> T1["setup-java 21"] --> T2["Firestore Emulator"] --> T3["node --test<br/>15 cases"]
+    PUSH -- "rules · tests 변경 시" --> T1["setup-java 21"] --> T2["Firestore Emulator"] --> T3["node --test<br/>17 cases"]
 ```
 
 <br/>

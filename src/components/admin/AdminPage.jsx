@@ -4,6 +4,8 @@ import { useApp } from '../../context/AppContext.jsx';
 import { useAsyncList } from '../../hooks/useAsyncList.js';
 import { useRequests } from '../../hooks/useRequests.js';
 import { STATUSES } from '../../lib/validators.js';
+import { removeSampleRequests, seedSampleRequests } from '../../lib/sampleSeeder.js';
+import { SAMPLE_REQUESTS } from '../../lib/sampleRequests.js';
 import { LockIcon, PlusIcon } from '../Icons.jsx';
 import RequestCard from '../RequestCard.jsx';
 import { ReviewCard } from '../ReviewSection.jsx';
@@ -84,12 +86,69 @@ function AdminLogin() {
 }
 
 // ───────── 탭: 의뢰 관리 ─────────
+/** 예시 의뢰 일괄 등록/삭제 툴바 */
+function SampleToolbar() {
+  const { repo, notify, invalidate } = useApp();
+  const [progress, setProgress] = useState(null); // null | { label, done, total }
+
+  const run = async (label, task, doneMsg, confirmMsg) => {
+    if (!window.confirm(confirmMsg)) return;
+    setProgress({ label, done: 0, total: 0 });
+    try {
+      const n = await task((done, total) => setProgress({ label, done, total }));
+      notify(typeof doneMsg === 'function' ? doneMsg(n) : doneMsg);
+    } catch (e) {
+      notify(e.message || '작업에 실패했습니다.');
+    } finally {
+      setProgress(null);
+      invalidate();
+    }
+  };
+
+  return (
+    <div className="sample-toolbar">
+      <p className="muted">
+        예시 의뢰는 게시판에 <span className="chip-mini chip-sample">예시</span> 배지와 함께 표시되며 언제든 한 번에 지울 수 있어요.
+      </p>
+      {progress ? (
+        <span className="muted">
+          {progress.label} {progress.total ? `${progress.done}/${progress.total}` : '준비 중…'}
+        </span>
+      ) : (
+        <div className="admin-actions">
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() =>
+              run('예시 의뢰 등록', (p) => seedSampleRequests(repo, p), `예시 의뢰 ${SAMPLE_REQUESTS.length}건을 등록했어요.`,
+                `예시 의뢰 ${SAMPLE_REQUESTS.length}건을 등록할까요?`)
+            }
+          >
+            예시 의뢰 {SAMPLE_REQUESTS.length}건 넣기
+          </button>
+          <button
+            type="button"
+            className="btn btn-danger btn-sm"
+            onClick={() =>
+              run('예시 의뢰 삭제', (p) => removeSampleRequests(repo, p), (n) => `예시 의뢰 ${n}건을 삭제했어요.`,
+                '예시 의뢰만 모두 삭제할까요? 실제 고객 의뢰는 삭제되지 않습니다.')
+            }
+          >
+            예시 의뢰 모두 삭제
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function RequestsTab({ onOpen }) {
   const { repo, dataVersion } = useApp();
   const [status, setStatus] = useState('open');
   const list = useRequests(repo, { status, version: dataVersion });
   return (
     <>
+      <SampleToolbar />
       <div className="chips">
         {[{ id: 'all', label: '전체' }, ...STATUSES].map((s) => (
           <button

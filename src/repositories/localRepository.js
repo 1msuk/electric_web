@@ -135,9 +135,34 @@ const requestsApi = {
       photos: photos.map((p) => p.full),
       uid,
       createdAt: new Date().toISOString(),
+      sample: false,
     });
     write(KEYS.requests, all);
     return id;
+  },
+
+  async createSample(input, photos, { createdAt, completedAt }) {
+    requireAdmin();
+    const all = read(KEYS.requests);
+    const id = newId();
+    all.push({
+      id,
+      ...input,
+      preferredDate: input.preferredDate || '',
+      completedAt: completedAt ? completedAt.toISOString() : null,
+      photoCount: photos.length,
+      thumb: photos[0]?.thumb ?? '',
+      photos: photos.map((p) => p.full),
+      uid: current().uid,
+      createdAt: createdAt.toISOString(),
+      sample: true,
+    });
+    write(KEYS.requests, all);
+    return id;
+  },
+
+  async listSamples() {
+    return read(KEYS.requests).filter((r) => r.sample).map(hydrateRequest);
   },
 
   async setStatus(id, status) {

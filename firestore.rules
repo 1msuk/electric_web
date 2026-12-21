@@ -63,7 +63,7 @@ service cloud.firestore {
     // ───────── 의뢰 ─────────
     function isValidRequest(d) {
       let fields = ['title', 'category', 'region', 'description', 'nickname', 'preferredDate',
-                    'status', 'completedAt', 'photoCount', 'thumb', 'uid', 'createdAt'];
+                    'status', 'completedAt', 'photoCount', 'thumb', 'uid', 'createdAt', 'sample'];
       return d.keys().hasOnly(fields)
         && d.keys().hasAll(fields)
         && isStr(d.title, 2, 40)
@@ -72,18 +72,32 @@ service cloud.firestore {
         && isStr(d.description, 10, 1000)
         && isStr(d.nickname, 1, 12)
         && (d.preferredDate == '' || isDate(d.preferredDate))
+        && d.sample is bool
         && isValidThumb(d);
     }
 
     match /requests/{requestId} {
       allow read: if true;
 
+      // (1) 고객 등록: 항상 sample == false, 접수 상태, 서버 시각, 레이트리밋 통과
+      // (2) 관리자 예시 등록: sample == true 일 때만 상태·시각 지정 허용 (화면에 "예시" 배지 표시)
       allow create: if isOwner(request.resource.data.uid)
         && isValidRequest(request.resource.data)
-        && request.resource.data.status == 'open'
-        && request.resource.data.completedAt == null
-        && request.resource.data.createdAt == request.time
-        && getAfter(/databases/$(database)/documents/rateLimits/$(request.auth.uid)).data.lastPostAt == request.time;
+        && (
+          (request.resource.data.sample == false
+            && request.resource.data.status == 'open'
+            && request.resource.data.completedAt == null
+            && request.resource.data.createdAt == request.time
+            && getAfter(/databases/$(database)/documents/rateLimits/$(request.auth.uid)).data.lastPostAt == request.time)
+          || (isAdmin()
+            && request.resource.data.sample == true
+            && request.resource.data.status in ['open', 'progress', 'done']
+            && request.resource.data.createdAt is timestamp
+            && request.resource.data.createdAt <= request.time
+            && (request.resource.data.status == 'done'
+                  ? (request.resource.data.completedAt is timestamp && request.resource.data.completedAt <= request.time)
+                  : request.resource.data.completedAt == null))
+        );
 
       // 상태 변경은 관리자만. 완료 시 completedAt 을 서버 시각으로 기록
       allow update: if isAdmin()
