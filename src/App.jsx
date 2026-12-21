@@ -140,6 +140,10 @@ function Shell() {
         <p>
           © {new Date().getFullYear()} {businessInfo.name}. 의뢰 게시물은 공개되며, 연락처는 업체만 확인합니다.
         </p>
+        {/* 관리자 진입점: 상단 자물쇠 아이콘과 같은 #admin 으로 이동 */}
+        <a href="#admin" className="footer-admin">
+          {session.isAdmin ? '관리자 대시보드' : '관리자 로그인'}
+        </a>
       </footer>
 
       {formOpen && repo && <RequestForm onClose={() => setFormOpen(false)} onCreated={handleCreated} />}
