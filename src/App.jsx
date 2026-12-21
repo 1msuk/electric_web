@@ -6,6 +6,7 @@ import { useRequests } from './hooks/useRequests.js';
 import { useTheme } from './hooks/useTheme.js';
 import AdminPage from './components/admin/AdminPage.jsx';
 import Hero from './components/Hero.jsx';
+import { LogoFull, hideSplash } from './components/Logo.jsx';
 import NavBar from './components/NavBar.jsx';
 import RequestBoard from './components/RequestBoard.jsx';
 import RequestDetail from './components/RequestDetail.jsx';
@@ -74,6 +75,15 @@ function Shell() {
     if (page === 'admin') window.scrollTo(0, 0);
   }, [page]);
 
+  // 인증 세션이 준비되면 스플래시 제거. 네트워크 지연 대비 최대 4초 후에는 무조건 제거
+  useEffect(() => {
+    if (session.ready) hideSplash();
+  }, [session.ready]);
+  useEffect(() => {
+    const t = setTimeout(hideSplash, 4000);
+    return () => clearTimeout(t);
+  }, []);
+
   const handleCreated = (id) => {
     setFormOpen(false);
     notify('의뢰가 등록되었어요. 곧 연락드릴게요!');
@@ -126,6 +136,7 @@ function Shell() {
       </main>
 
       <footer className="footer">
+        <LogoFull height={64} />
         <p>
           © {new Date().getFullYear()} {businessInfo.name}. 의뢰 게시물은 공개되며, 연락처는 업체만 확인합니다.
         </p>

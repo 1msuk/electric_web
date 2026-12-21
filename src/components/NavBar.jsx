@@ -1,4 +1,5 @@
-import { BoltIcon, LockIcon, MoonIcon, PlusIcon, SunIcon } from './Icons.jsx';
+import { LockIcon, MoonIcon, PlusIcon, SunIcon } from './Icons.jsx';
+import { LogoMark } from './Logo.jsx';
 
 /** 애플 스타일 반투명(블러) 상단 내비게이션 */
 export default function NavBar({ businessName, theme, onToggleTheme, onCreate, isAdmin, onAdminPage }) {
@@ -6,9 +7,7 @@ export default function NavBar({ businessName, theme, onToggleTheme, onCreate, i
     <nav className="nav">
       <div className="nav-inner">
         <a href="#top" className="brand" aria-label={`${businessName} 홈`}>
-          <span className="brand-mark">
-            <BoltIcon width={16} height={16} />
-          </span>
+          <LogoMark size={28} />
           {businessName}
         </a>
         <div className="nav-links">

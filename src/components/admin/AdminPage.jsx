@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { LogoLoader } from '../Logo.jsx';
 import { useApp } from '../../context/AppContext.jsx';
 import { useAsyncList } from '../../hooks/useAsyncList.js';
 import { useRequests } from '../../hooks/useRequests.js';
@@ -307,9 +308,7 @@ export default function AdminPage({ onOpen }) {
 
   if (!session.ready) {
     return (
-      <div className="center pad">
-        <span className="spinner" />
-      </div>
+      <LogoLoader />
     );
   }
   if (!session.isAdmin) return <AdminLogin />;

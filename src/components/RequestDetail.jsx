@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { LogoLoader } from './Logo.jsx';
 import { useApp } from '../context/AppContext.jsx';
 import { CATEGORY_MAP, STATUSES, formatPhone } from '../lib/validators.js';
 import ScheduleForm from './admin/ScheduleForm.jsx';
@@ -106,9 +107,7 @@ export default function RequestDetail({ requestId, onClose, onChanged, onDeleted
     <>
       <Modal title={request?.title ?? '의뢰 상세'} onClose={onClose} wide>
         {state === 'loading' && (
-          <div className="center pad">
-            <span className="spinner" aria-label="불러오는 중" />
-          </div>
+          <LogoLoader />
         )}
         {state === 'missing' && <p className="center pad">삭제되었거나 존재하지 않는 의뢰입니다.</p>}
         {state === 'error' && <div className="notice notice--error">{error}</div>}

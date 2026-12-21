@@ -1679,6 +1679,43 @@ a {
   }
 }
 
+/* ───────── 로고 ───────── */
+/* 검정 단색 로고를 다크모드에서 흰색으로 반전 */
+[data-theme='dark'] .logo-img {
+  filter: invert(1);
+}
+
+.brand .logo-img {
+  display: block;
+}
+
+.logo-loader {
+  display: grid;
+  place-items: center;
+  padding: 56px 0;
+}
+
+.logo-loader .logo-img {
+  animation: breathe 1.6s ease-in-out infinite;
+}
+
+.footer .logo-img {
+  margin: 0 auto 12px;
+  opacity: 0.85;
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.95);
+  }
+}
+
 /* ───────── 애니메이션 ───────── */
 @keyframes rise {
   from {
