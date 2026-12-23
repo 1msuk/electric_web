@@ -1,4 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { businessInfo } from '../config/env.js';
+import { mergeSettings } from '../lib/businessDefaults.js';
 import { getRepository } from '../repositories/index.js';
 
 /**
@@ -13,6 +15,7 @@ export function AppProvider({ children }) {
   const [toast, setToast] = useState('');
   // 데이터 변경 시 증가시켜 공개 섹션(일정·후기·베스트)이 다시 조회하도록 하는 버전 값
   const [dataVersion, setDataVersion] = useState(0);
+  const [settings, setSettings] = useState(() => mergeSettings(null));
 
   useEffect(() => {
     let unsubscribe = () => {};
@@ -25,6 +28,15 @@ export function AppProvider({ children }) {
     return () => unsubscribe();
   }, []);
 
+  // 이용 안내(출장비·A/S·FAQ): 저장 후 invalidate() 되면 다시 읽는다
+  useEffect(() => {
+    if (!repo) return;
+    repo.settings
+      .get()
+      .then((saved) => setSettings(mergeSettings(saved)))
+      .catch(() => setSettings(mergeSettings(null)));
+  }, [repo, dataVersion]);
+
   useEffect(() => {
     if (!toast) return undefined;
     const t = setTimeout(() => setToast(''), 3200);
@@ -34,9 +46,12 @@ export function AppProvider({ children }) {
   const notify = useCallback((msg) => setToast(msg), []);
   const invalidate = useCallback(() => setDataVersion((v) => v + 1), []);
 
+  // 상담 전화: 관리자가 저장한 번호 → 빌드 시 환경 변수 순
+  const phone = settings.phone || businessInfo.phone;
+
   const value = useMemo(
-    () => ({ repo, session, notify, invalidate, dataVersion }),
-    [repo, session, notify, invalidate, dataVersion],
+    () => ({ repo, session, notify, invalidate, dataVersion, settings, phone }),
+    [repo, session, notify, invalidate, dataVersion, settings, phone],
   );
 
   return (

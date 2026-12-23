@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { CATEGORY_MAP } from '../lib/validators.js';
 import { CameraIcon, PinIcon } from './Icons.jsx';
-import { StatusBadge, formatRelative } from './common.jsx';
+import { StatusBadge, UrgencyBadge, formatRelative } from './common.jsx';
 
 /**
  * 게시물 카드. memo 로 감싸 목록 갱신 시 변경되지 않은 카드의 재렌더링을 막는다.
@@ -10,7 +10,11 @@ import { StatusBadge, formatRelative } from './common.jsx';
 function RequestCard({ request, onOpen }) {
   const category = CATEGORY_MAP[request.category];
   return (
-    <button type="button" className="card" onClick={() => onOpen(request.id)}>
+    <button
+      type="button"
+      className={`card${request.urgency === 'emergency' && request.status !== 'done' ? ' card--urgent' : ''}`}
+      onClick={() => onOpen(request.id)}
+    >
       <div className="card-media">
         {request.thumb ? (
           <img src={request.thumb} alt="" loading="lazy" decoding="async" />
@@ -28,7 +32,9 @@ function RequestCard({ request, onOpen }) {
       <div className="card-body">
         <div className="card-meta">
           <StatusBadge status={request.status} />
+          <UrgencyBadge urgency={request.urgency} />
           <span className="chip-mini">{category?.label ?? '기타'}</span>
+          {request.customerType === 'business' && <span className="chip-mini chip-biz">업체</span>}
           {request.sample && <span className="chip-mini chip-sample">예시</span>}
         </div>
         <h3 className="card-title">{request.title}</h3>

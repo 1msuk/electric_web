@@ -14,6 +14,11 @@ import RequestForm from './components/RequestForm.jsx';
 import ReviewSection from './components/ReviewSection.jsx';
 import ScheduleSection from './components/ScheduleSection.jsx';
 import ShowcaseSection from './components/ShowcaseSection.jsx';
+import GuideSection from './components/GuideSection.jsx';
+import MyRequests from './components/MyRequests.jsx';
+import ServiceExplorer from './components/ServiceExplorer.jsx';
+import { SafetyModal } from './components/SafetyNotice.jsx';
+import { useAdminInbox, useMyRequests } from './hooks/useNotifications.js';
 
 const DETAIL_HASH = /^#request\/([\w-]{1,64})$/;
 
@@ -56,13 +61,20 @@ function useHashRoute() {
 
 function Shell() {
   const { theme, toggle } = useTheme();
-  const { repo, session, notify, invalidate, dataVersion } = useApp();
+  const { repo, session, notify, invalidate, dataVersion, phone } = useApp();
   const { page, detailId, openDetail, closeDetail } = useHashRoute();
   const [category, setCategory] = useState('all');
-  const [formOpen, setFormOpen] = useState(false);
+  // null 이면 닫힘, 객체면 열림 (서비스 타일·긴급 버튼에서 넘어온 초기값)
+  const [formPreset, setFormPreset] = useState(null);
+  const [safetyOpen, setSafetyOpen] = useState(false);
+  const openForm = useCallback((preset = {}) => setFormPreset(preset), []);
 
   const list = useRequests(repo, { category, version: dataVersion });
-  const reviews = useAsyncList(() => repo?.reviews.list({ pageSize: 9 }), [repo, dataVersion]);
+  // 최근 후기 50건: 후기 섹션(9건)과 분야별 후기(서비스 타일)에서 함께 사용
+  const reviews = useAsyncList(() => repo?.reviews.list({ pageSize: 50 }), [repo, dataVersion]);
+  const showcases = useAsyncList(() => repo?.showcases.list(), [repo, dataVersion]);
+  const mine = useMyRequests(repo, session, notify);
+  const inbox = useAdminInbox(repo, session.isAdmin, notify);
   const doneCount = useAsyncList(() => repo?.requests.countDone().then((n) => [n]), [repo, dataVersion]);
 
   // 홍보용 통계: 평균 별점은 최근 후기 기준
@@ -85,7 +97,7 @@ function Shell() {
   }, []);
 
   const handleCreated = (id) => {
-    setFormOpen(false);
+    setFormPreset(null);
     notify('의뢰가 등록되었어요. 곧 연락드릴게요!');
     if (category !== 'all') setCategory('all');
     invalidate();
@@ -98,9 +110,10 @@ function Shell() {
         businessName={businessInfo.name}
         theme={theme}
         onToggleTheme={toggle}
-        onCreate={() => setFormOpen(true)}
+        onCreate={openForm}
         isAdmin={session.isAdmin}
         onAdminPage={page === 'admin'}
+        openCount={inbox.openCount}
       />
 
       {repo?.mode === 'demo' && (
@@ -116,21 +129,24 @@ function Shell() {
 
       <main>
         {page === 'admin' ? (
-          <AdminPage onOpen={openDetail} />
+          <AdminPage onOpen={openDetail} inbox={inbox} />
         ) : (
           <>
-            <Hero business={businessInfo} onCreate={() => setFormOpen(true)} />
+            <Hero business={businessInfo} phone={phone} onCreate={openForm} onEmergency={() => setSafetyOpen(true)} />
+            <ServiceExplorer reviews={reviews.items} showcases={showcases.items} onRequest={openForm} />
             {session.error && <div className="notice notice--error container">{session.error}</div>}
-            <ShowcaseSection stats={stats} />
+            <MyRequests items={mine.items} isUnseen={mine.isUnseen} onOpen={openDetail} />
+            <ShowcaseSection stats={stats} showcases={showcases} />
             <ScheduleSection />
             <RequestBoard
               category={category}
               onCategory={setCategory}
               list={list}
               onOpen={openDetail}
-              onCreate={() => setFormOpen(true)}
+              onCreate={openForm}
             />
-            <ReviewSection reviews={reviews} />
+            <ReviewSection reviews={{ ...reviews, items: reviews.items.slice(0, 9) }} />
+            <GuideSection />
           </>
         )}
       </main>
@@ -146,7 +162,19 @@ function Shell() {
         </a>
       </footer>
 
-      {formOpen && repo && <RequestForm onClose={() => setFormOpen(false)} onCreated={handleCreated} />}
+      {formPreset && repo && (
+        <RequestForm preset={formPreset} onClose={() => setFormPreset(null)} onCreated={handleCreated} />
+      )}
+
+      {safetyOpen && (
+        <SafetyModal
+          onClose={() => setSafetyOpen(false)}
+          onRequest={() => {
+            setSafetyOpen(false);
+            openForm({ urgency: 'emergency', category: 'leak' });
+          }}
+        />
+      )}
 
       {detailId && repo && (
         <RequestDetail
@@ -154,6 +182,7 @@ function Shell() {
           requestId={detailId}
           onClose={closeDetail}
           onChanged={list.patchItem}
+          onViewed={mine.markSeen}
           onDeleted={(id) => {
             list.removeItem(id);
             closeDetail();

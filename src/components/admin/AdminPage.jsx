@@ -13,6 +13,7 @@ import { ScheduleCard } from '../ScheduleSection.jsx';
 import { Field, SectionHead, formatRelative } from '../common.jsx';
 import ScheduleForm from './ScheduleForm.jsx';
 import ShowcaseForm from './ShowcaseForm.jsx';
+import SettingsTab from './SettingsTab.jsx';
 
 // ───────── 로그인 ─────────
 function AdminLogin() {
@@ -358,10 +359,11 @@ const TABS = [
   { id: 'schedules', label: '진행 일정' },
   { id: 'reviews', label: '후기 관리' },
   { id: 'showcases', label: '베스트 사례' },
+  { id: 'settings', label: '이용 안내' },
 ];
 
 /** 관리자 페이지 (#admin). 비관리자는 로그인 화면만 보인다. */
-export default function AdminPage({ onOpen }) {
+export default function AdminPage({ onOpen, inbox = { openCount: 0, urgentCount: 0 } }) {
   const { repo, session, notify } = useApp();
   const [tab, setTab] = useState('requests');
 
@@ -389,6 +391,12 @@ export default function AdminPage({ onOpen }) {
           </button>
         }
       />
+      {inbox.openCount > 0 && (
+        <div className={`inbox-banner${inbox.urgentCount ? ' inbox-banner--urgent' : ''}`} role="status">
+          새로 접수된 의뢰 <strong>{inbox.openCount}건</strong>
+          {inbox.urgentCount > 0 && <> · 긴급 <strong>{inbox.urgentCount}건</strong></>} 이 있어요. 상담 단계로 옮겨 처리해 주세요.
+        </div>
+      )}
       <div className="segmented segmented--tabs" role="tablist">
         {TABS.map((t) => (
           <button
@@ -408,6 +416,7 @@ export default function AdminPage({ onOpen }) {
         {tab === 'schedules' && <SchedulesTab />}
         {tab === 'reviews' && <ReviewsTab />}
         {tab === 'showcases' && <ShowcasesTab onOpen={onOpen} />}
+        {tab === 'settings' && <SettingsTab />}
       </div>
     </section>
   );

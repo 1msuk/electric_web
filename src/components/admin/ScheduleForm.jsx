@@ -48,7 +48,7 @@ export default function ScheduleForm({ schedule, fromRequest, onClose, onSaved }
     <Modal title={schedule ? '일정 수정' : '진행 일정 등록'} onClose={busy ? () => {} : onClose}>
       <form className="form" onSubmit={submit} noValidate>
         {form.requestId && (
-          <p className="notice notice--info">연결된 의뢰가 있어요. 등록하면 의뢰가 ‘진행 중’으로 바뀝니다.</p>
+          <p className="notice notice--info">연결된 의뢰가 있어요. 등록하면 의뢰가 ‘작업’ 단계로 바뀌고 고객에게 바로 표시돼요.</p>
         )}
         <Field id="s-title" label="작업명" error={errors.title}>
           <input id="s-title" value={form.title} maxLength={LIMITS.scheduleTitle[1]} onChange={set('title')} {...ariaFor(errors, 'title')} />

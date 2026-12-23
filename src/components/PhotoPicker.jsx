@@ -8,17 +8,17 @@ import { CameraIcon, CloseIcon } from './Icons.jsx';
  * 선택 즉시 압축을 수행해 등록 버튼을 누를 때 대기 시간을 줄이고,
  * 실패한 파일만 건너뛰어 나머지 사진은 유지한다.
  */
-export default function PhotoPicker({ photos, onChange, disabled }) {
+export default function PhotoPicker({ photos, onChange, disabled, max = LIMITS.maxPhotos }) {
   const inputRef = useRef(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const remaining = LIMITS.maxPhotos - photos.length;
+  const remaining = max - photos.length;
 
   const handleFiles = async (fileList) => {
     setError('');
     const files = Array.from(fileList || []);
     if (files.length > remaining) {
-      setError(`사진은 최대 ${LIMITS.maxPhotos}장까지 올릴 수 있어요. 앞의 ${remaining}장만 추가합니다.`);
+      setError(`사진은 최대 ${max}장까지 올릴 수 있어요. 앞의 ${remaining}장만 추가합니다.`);
     }
     setBusy(true);
     const next = [...photos];
@@ -62,7 +62,7 @@ export default function PhotoPicker({ photos, onChange, disabled }) {
           >
             {busy ? <span className="spinner" aria-label="사진 처리 중" /> : <CameraIcon />}
             <span>
-              {photos.length}/{LIMITS.maxPhotos}
+              {photos.length}/{max}
             </span>
           </button>
         )}

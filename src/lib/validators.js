@@ -17,13 +17,41 @@ export const CATEGORY_MAP = Object.freeze(
   Object.fromEntries(CATEGORIES.map((c) => [c.id, c])),
 );
 
-/** 의뢰 진행 상태: 접수 → 진행 중 → 해결 완료 (관리자만 변경) */
+/**
+ * 의뢰 진행 상태 (관리자만 변경). 순서가 곧 진행 단계다.
+ * 'progress' 는 v1 의 "진행 중" 과 같은 값을 "작업" 단계로 재사용해 기존 데이터와 호환한다.
+ */
 export const STATUSES = Object.freeze([
-  { id: 'open', label: '접수' },
-  { id: 'progress', label: '진행 중' },
-  { id: 'done', label: '해결 완료' },
+  { id: 'open', label: '접수', short: '접수', desc: '의뢰가 접수되었어요.' },
+  { id: 'consult', label: '상담', short: '상담', desc: '담당자가 내용을 확인하고 상담 중이에요.' },
+  { id: 'visit', label: '방문 예정', short: '방문', desc: '현장 방문 일정이 잡혔어요.' },
+  { id: 'quote', label: '견적', short: '견적', desc: '현장 확인 후 견적을 안내했어요.' },
+  { id: 'progress', label: '작업', short: '작업', desc: '작업을 진행하고 있어요.' },
+  { id: 'done', label: '완료', short: '완료', desc: '작업이 완료되었어요.' },
 ]);
 export const STATUS_MAP = Object.freeze(Object.fromEntries(STATUSES.map((s) => [s.id, s])));
+export const STATUS_IDS = Object.freeze(STATUSES.map((s) => s.id));
+
+/** 긴급도: emergency 선택 시 안전 안내를 먼저 보여준다 */
+export const URGENCIES = Object.freeze([
+  { id: 'normal', label: '일반', desc: '일정 협의 후 방문' },
+  { id: 'soon', label: '빠른 방문', desc: '2~3일 안에 필요' },
+  { id: 'emergency', label: '긴급', desc: '정전·스파크·타는 냄새' },
+]);
+export const URGENCY_MAP = Object.freeze(Object.fromEntries(URGENCIES.map((u) => [u.id, u])));
+
+/** 고객 유형: 업체는 상호·전원 방식·용량·작업 가능 시간·도면을 추가로 받는다 */
+export const CUSTOMER_TYPES = Object.freeze([
+  { id: 'home', label: '가정', desc: '주택·아파트' },
+  { id: 'business', label: '업체', desc: '공장·상가·인테리어' },
+]);
+
+export const PHASES = Object.freeze([
+  { id: 'single', label: '단상 (220V)' },
+  { id: 'three', label: '3상 (380V)' },
+  { id: 'unknown', label: '잘 모름' },
+]);
+export const PHASE_MAP = Object.freeze(Object.fromEntries(PHASES.map((p) => [p.id, p])));
 
 export const LIMITS = Object.freeze({
   title: [2, 40],
@@ -36,6 +64,10 @@ export const LIMITS = Object.freeze({
   reviewContent: [5, 500],
   showcaseTitle: [2, 40],
   showcaseSummary: [10, 600],
+  companyName: [1, 30],
+  availableTime: [0, 40],
+  maxCapacityKw: 100000,
+  maxPdfBytes: 600 * 1024, // Base64 인코딩 후 약 800KB → Firestore 문서 1MiB 한도 안
 });
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -100,6 +132,25 @@ export function validateRequestInput(input) {
   }
 
   if (!input.consent) errors.consent = '개인정보 수집·이용에 동의해야 의뢰할 수 있습니다.';
+
+  if (!URGENCY_MAP[input.urgency]) errors.urgency = '긴급도를 선택해 주세요.';
+
+  if (input.customerType === 'business') {
+    const c = lengthError(String(input.companyName || ''), LIMITS.companyName, '상호');
+    if (c) errors.companyName = c;
+    if (!PHASE_MAP[input.phase]) errors.phase = '전원 방식을 선택해 주세요.';
+    if (input.capacityKw !== '' && input.capacityKw != null) {
+      const kw = Number(input.capacityKw);
+      if (!Number.isFinite(kw) || kw < 0 || kw > LIMITS.maxCapacityKw) {
+        errors.capacityKw = `용량은 0 ~ ${LIMITS.maxCapacityKw.toLocaleString()} kW 사이 숫자로 입력해 주세요.`;
+      }
+    }
+    if (String(input.availableTime || '').length > LIMITS.availableTime[1]) {
+      errors.availableTime = `작업 가능 시간은 ${LIMITS.availableTime[1]}자 이하로 입력해 주세요.`;
+    }
+  } else if (input.customerType !== 'home') {
+    errors.customerType = '고객 유형을 선택해 주세요.';
+  }
 
   if ((input.photos || []).length > LIMITS.maxPhotos) {
     errors.photos = `사진은 최대 ${LIMITS.maxPhotos}장까지 올릴 수 있습니다.`;

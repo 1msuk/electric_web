@@ -61,9 +61,28 @@ service cloud.firestore {
     }
 
     // ───────── 의뢰 ─────────
+    function isStatus(v) {
+      return v in ['open', 'consult', 'visit', 'quote', 'progress', 'done'];
+    }
+
+    // 업체 의뢰 공개 정보: 전원 방식·용량·작업 가능 시간 (상호는 비공개 문서에 저장)
+    function isValidBusiness(d) {
+      return (d.customerType == 'home' && d.business == null)
+        || (d.customerType == 'business'
+            && d.business is map
+            && d.business.keys().hasOnly(['phase', 'capacityKw', 'availableTime', 'hasDrawing'])
+            && d.business.keys().hasAll(['phase', 'capacityKw', 'availableTime', 'hasDrawing'])
+            && d.business.phase in ['single', 'three', 'unknown']
+            && (d.business.capacityKw == null
+                || (d.business.capacityKw is number && d.business.capacityKw >= 0 && d.business.capacityKw <= 100000))
+            && isStr(d.business.availableTime, 0, 40)
+            && d.business.hasDrawing is bool);
+    }
+
     function isValidRequest(d) {
       let fields = ['title', 'category', 'region', 'description', 'nickname', 'preferredDate',
-                    'status', 'completedAt', 'photoCount', 'thumb', 'uid', 'createdAt', 'sample'];
+                    'status', 'completedAt', 'photoCount', 'thumb', 'uid', 'createdAt', 'sample',
+                    'customerType', 'urgency', 'business', 'statusUpdatedAt', 'visitDate'];
       return d.keys().hasOnly(fields)
         && d.keys().hasAll(fields)
         && isStr(d.title, 2, 40)
@@ -73,13 +92,16 @@ service cloud.firestore {
         && isStr(d.nickname, 1, 12)
         && (d.preferredDate == '' || isDate(d.preferredDate))
         && d.sample is bool
+        && d.urgency in ['normal', 'soon', 'emergency']
+        && isValidBusiness(d)
+        && (d.visitDate == '' || isDate(d.visitDate))
         && isValidThumb(d);
     }
 
     match /requests/{requestId} {
       allow read: if true;
 
-      // (1) 고객 등록: 항상 sample == false, 접수 상태, 서버 시각, 레이트리밋 통과
+      // (1) 고객 등록: sample == false, 접수 상태, 서버 시각, 레이트리밋 통과
       // (2) 관리자 예시 등록: sample == true 일 때만 상태·시각 지정 허용 (화면에 "예시" 배지 표시)
       allow create: if isOwner(request.resource.data.uid)
         && isValidRequest(request.resource.data)
@@ -87,22 +109,29 @@ service cloud.firestore {
           (request.resource.data.sample == false
             && request.resource.data.status == 'open'
             && request.resource.data.completedAt == null
+            && request.resource.data.visitDate == ''
             && request.resource.data.createdAt == request.time
+            && request.resource.data.statusUpdatedAt == request.time
             && getAfter(/databases/$(database)/documents/rateLimits/$(request.auth.uid)).data.lastPostAt == request.time)
           || (isAdmin()
             && request.resource.data.sample == true
-            && request.resource.data.status in ['open', 'progress', 'done']
+            && isStatus(request.resource.data.status)
             && request.resource.data.createdAt is timestamp
             && request.resource.data.createdAt <= request.time
+            && request.resource.data.statusUpdatedAt is timestamp
+            && request.resource.data.statusUpdatedAt <= request.time
             && (request.resource.data.status == 'done'
                   ? (request.resource.data.completedAt is timestamp && request.resource.data.completedAt <= request.time)
                   : request.resource.data.completedAt == null))
         );
 
-      // 상태 변경은 관리자만. 완료 시 completedAt 을 서버 시각으로 기록
+      // 상태 변경은 관리자만 (6단계). 변경 시각을 서버 시각으로 기록해 고객 알림의 기준으로 쓴다.
       allow update: if isAdmin()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'completedAt'])
-        && request.resource.data.status in ['open', 'progress', 'done']
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['status', 'completedAt', 'statusUpdatedAt', 'visitDate'])
+        && isStatus(request.resource.data.status)
+        && request.resource.data.statusUpdatedAt == request.time
+        && (request.resource.data.visitDate == '' || isDate(request.resource.data.visitDate))
         && (request.resource.data.status == 'done'
               ? request.resource.data.completedAt == request.time
               : request.resource.data.completedAt == null);
@@ -123,16 +152,27 @@ service cloud.firestore {
           || (signedIn() && get(requestPath(requestId)).data.uid == request.auth.uid);
       }
 
+      // 비공개 문서: contact(연락처·상호), drawing(업체 도면 PDF). 작성자와 관리자만 열람
       match /private/{docId} {
         allow read: if isAdmin()
           || (signedIn() && get(requestPath(requestId)).data.uid == request.auth.uid);
         allow create: if signedIn()
-          && docId == 'contact'
           && getAfter(requestPath(requestId)).data.uid == request.auth.uid
-          && request.resource.data.keys().hasOnly(['phone', 'consentAt'])
-          && request.resource.data.phone is string
-          && request.resource.data.phone.matches('^01[016789][0-9]{7,8}$')
-          && request.resource.data.consentAt == request.time;
+          && (
+            (docId == 'contact'
+              && request.resource.data.keys().hasOnly(['phone', 'consentAt', 'companyName'])
+              && request.resource.data.phone is string
+              && request.resource.data.phone.matches('^01[016789][0-9]{7,8}$')
+              && request.resource.data.consentAt == request.time
+              && isStr(request.resource.data.get('companyName', ''), 0, 30))
+            || (docId == 'drawing'
+              && getAfter(requestPath(requestId)).data.business.hasDrawing == true
+              && request.resource.data.keys().hasOnly(['data', 'name'])
+              && isStr(request.resource.data.name, 1, 80)
+              && request.resource.data.data is string
+              && request.resource.data.data.size() <= 900000
+              && request.resource.data.data.matches('^data:application/pdf;base64,[A-Za-z0-9+/=]+$'))
+          );
         allow update: if false;
         allow delete: if isAdmin()
           || (signedIn() && get(requestPath(requestId)).data.uid == request.auth.uid);
@@ -203,7 +243,8 @@ service cloud.firestore {
 
     function isValidShowcase(d) {
       return d.keys().hasOnly(['title', 'summary', 'category', 'region', 'photoCount', 'thumb',
-                               'requestId', 'review', 'createdAt'])
+                               'requestId', 'review', 'createdAt', 'beforeCount'])
+        && d.beforeCount is int && d.beforeCount >= 0 && d.beforeCount <= d.photoCount
         && isStr(d.title, 2, 40)
         && isStr(d.summary, 10, 600)
         && isCategory(d.category)
@@ -230,6 +271,25 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isAdmin();
       }
+    }
+
+    // ───────── 이용 안내 (출장비·A/S·영업시간·FAQ): 누구나 읽기, 관리자만 수정 ─────────
+    match /settings/{docId} {
+      allow read: if true;
+      allow write: if isAdmin()
+        && docId == 'business'
+        && request.resource.data.keys().hasOnly(['callFee', 'callFeeNote', 'warranty', 'warrantyNote',
+                                                  'hours', 'emergency', 'phone', 'faq', 'updatedAt'])
+        && isStr(request.resource.data.get('phone', ''), 0, 20)
+        && isStr(request.resource.data.callFee, 0, 60)
+        && isStr(request.resource.data.callFeeNote, 0, 200)
+        && isStr(request.resource.data.warranty, 0, 60)
+        && isStr(request.resource.data.warrantyNote, 0, 200)
+        && isStr(request.resource.data.hours, 0, 60)
+        && isStr(request.resource.data.emergency, 0, 100)
+        && request.resource.data.faq is list
+        && request.resource.data.faq.size() <= 12
+        && request.resource.data.updatedAt == request.time;
     }
 
     // ───────── 관리자 목록 (콘솔에서만 관리) ─────────

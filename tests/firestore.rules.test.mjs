@@ -32,15 +32,33 @@ const requestData = (uid, extra = {}) => ({
   uid,
   createdAt: serverTimestamp(),
   sample: false,
+  customerType: 'home',
+  urgency: 'normal',
+  business: null,
+  statusUpdatedAt: serverTimestamp(),
+  visitDate: '',
   ...extra,
 });
 
+const businessExtra = (hasDrawing = true) => ({
+  customerType: 'business',
+  urgency: 'soon',
+  business: { phase: 'three', capacityKw: 75, availableTime: '평일 18시 이후', hasDrawing },
+});
+
 /** 실제 앱과 동일한 배치로 의뢰를 생성 */
-function createRequestBatch(db, uid, id = 'r1', extra = {}) {
+function createRequestBatch(db, uid, id = 'r1', extra = {}, { drawing = false, companyName } = {}) {
   const b = writeBatch(db);
   b.set(doc(db, 'requests', id), requestData(uid, extra));
   b.set(doc(db, 'requests', id, 'photos', '0'), { data: JPEG });
-  b.set(doc(db, 'requests', id, 'private', 'contact'), { phone: '01012345678', consentAt: serverTimestamp() });
+  b.set(doc(db, 'requests', id, 'private', 'contact'), {
+    phone: '01012345678',
+    consentAt: serverTimestamp(),
+    ...(companyName ? { companyName } : {}),
+  });
+  if (drawing) {
+    b.set(doc(db, 'requests', id, 'private', 'drawing'), { name: 'plan.pdf', data: 'data:application/pdf;base64,JVBERi0=' });
+  }
   b.set(doc(db, 'rateLimits', uid), { lastPostAt: serverTimestamp() });
   return b.commit();
 }
@@ -96,19 +114,51 @@ describe('의뢰', () => {
 
   it('고객은 상태를 바꿀 수 없고, 관리자만 해결 완료 처리할 수 있다', async () => {
     await createRequestBatch(customer(), 'customer');
-    await assertFails(updateDoc(doc(customer(), 'requests', 'r1'), { status: 'done', completedAt: serverTimestamp() }));
-    await assertSucceeds(updateDoc(doc(admin(), 'requests', 'r1'), { status: 'done', completedAt: serverTimestamp() }));
+    const done = { status: 'done', completedAt: serverTimestamp(), statusUpdatedAt: serverTimestamp(), visitDate: '' };
+    await assertFails(updateDoc(doc(customer(), 'requests', 'r1'), done));
+    await assertSucceeds(updateDoc(doc(admin(), 'requests', 'r1'), done));
   });
 
   it('관리자만 예시 의뢰(sample)를 상태·시각 지정해 등록할 수 있다', async () => {
     const sample = (uid) =>
-      requestData(uid, { sample: true, status: 'done', createdAt: new Date('2026-12-01'), completedAt: new Date('2026-12-03') });
+      requestData(uid, {
+        sample: true,
+        status: 'done',
+        createdAt: new Date('2026-12-01'),
+        statusUpdatedAt: new Date('2026-12-03'),
+        completedAt: new Date('2026-12-03'),
+      });
     await assertSucceeds(setDoc(doc(admin(), 'requests', 's1'), sample('admin1')));
     await assertFails(setDoc(doc(customer(), 'requests', 's2'), sample('customer')));
   });
 
   it('고객은 sample 필드를 true 로 위장할 수 없다', async () => {
     await assertFails(createRequestBatch(customer(), 'customer', 'r1', { sample: true }));
+  });
+
+  it('관리자는 6단계 상태(방문 예정 + 방문일)로 바꿀 수 있고, 상태 외 필드는 못 바꾼다', async () => {
+    await createRequestBatch(customer(), 'customer');
+    const visit = { status: 'visit', visitDate: '2026-12-26', completedAt: null, statusUpdatedAt: serverTimestamp() };
+    await assertSucceeds(updateDoc(doc(admin(), 'requests', 'r1'), visit));
+    await assertFails(updateDoc(doc(admin(), 'requests', 'r1'), { ...visit, status: 'unknown' }));
+    await assertFails(updateDoc(doc(admin(), 'requests', 'r1'), { title: '제목 변경 시도', statusUpdatedAt: serverTimestamp() }));
+  });
+
+  it('업체 의뢰: 도면 PDF·상호는 작성자와 관리자만 열람한다', async () => {
+    await assertSucceeds(
+      createRequestBatch(customer(), 'customer', 'r1', businessExtra(true), { drawing: true, companyName: '○○정밀' }),
+    );
+    await assertSucceeds(getDoc(doc(customer(), 'requests/r1/private/drawing')));
+    await assertSucceeds(getDoc(doc(admin(), 'requests/r1/private/drawing')));
+    await assertFails(getDoc(doc(other(), 'requests/r1/private/drawing')));
+    await assertFails(getDoc(doc(guest(), 'requests/r1/private/drawing')));
+  });
+
+  it('도면 없음으로 표시한 의뢰에는 도면을 붙일 수 없고, 가정 의뢰는 업체 정보를 가질 수 없다', async () => {
+    await assertFails(createRequestBatch(customer(), 'customer', 'r1', businessExtra(false), { drawing: true }));
+    await assertFails(
+      createRequestBatch(customer(), 'customer', 'r2', { ...businessExtra(false), customerType: 'home' }),
+    );
   });
 
   it('삭제는 작성자 본인과 관리자만 가능하다', async () => {
@@ -194,10 +244,46 @@ describe('일정 · 베스트 사례 · 관리자', () => {
       thumb: '',
       requestId: 'r1',
       review: { rating: 5, content: '최고예요', nickname: '김고객' },
+      beforeCount: 0,
       createdAt: serverTimestamp(),
     };
     await assertFails(setDoc(doc(customer(), 'showcases', 'b1'), sc));
     await assertSucceeds(setDoc(doc(admin(), 'showcases', 'b1'), sc));
+  });
+
+  it('베스트 사례의 작업 전 사진 수는 전체 사진 수를 넘을 수 없다', async () => {
+    const sc = (beforeCount) => ({
+      title: '분전반 교체 전후',
+      summary: '노후 분전반을 교체한 전후 사진입니다.',
+      category: 'panel',
+      region: '대구 북구',
+      photoCount: 2,
+      thumb: JPEG,
+      requestId: '',
+      review: null,
+      beforeCount,
+      createdAt: serverTimestamp(),
+    });
+    await assertSucceeds(setDoc(doc(admin(), 'showcases', 'b2'), sc(1)));
+    await assertFails(setDoc(doc(admin(), 'showcases', 'b3'), sc(3)));
+  });
+
+  it('이용 안내(출장비·A/S·FAQ)는 누구나 읽고 관리자만 수정한다', async () => {
+    const settings = {
+      callFee: '대구 3만 원',
+      callFeeNote: '작업 진행 시 견적에 포함',
+      warranty: '1년',
+      warrantyNote: '시공 부위 무상',
+      hours: '평일 08:00 ~ 18:00',
+      emergency: '긴급 출동 가능',
+      phone: '053-000-0000',
+      faq: [{ q: '주말 작업 되나요?', a: '협의 후 가능합니다.' }],
+      updatedAt: serverTimestamp(),
+    };
+    await assertFails(setDoc(doc(customer(), 'settings', 'business'), settings));
+    await assertSucceeds(setDoc(doc(admin(), 'settings', 'business'), settings));
+    await assertSucceeds(getDoc(doc(guest(), 'settings', 'business')));
+    await assertFails(setDoc(doc(admin(), 'settings', 'other'), settings));
   });
 
   it('클라이언트는 스스로 관리자가 될 수 없다 (권한 상승 차단)', async () => {

@@ -4,7 +4,9 @@
  * 데이터 모델
  *  requests/{id}                   공개 의뢰 (썸네일 포함)
  *  requests/{id}/photos/{0..2}     의뢰 원본 사진
- *  requests/{id}/private/contact   연락처 (작성자 + 관리자만)
+ *  requests/{id}/private/contact   연락처·상호 (작성자 + 관리자만)
+ *  requests/{id}/private/drawing   업체 도면 PDF (작성자 + 관리자만)
+ *  settings/business               이용 안내 (출장비·A/S·영업시간·FAQ)
  *  reviews/{requestId}             후기 (의뢰당 1건, 문서 ID = 의뢰 ID)
  *  schedules/{id}                  관리자 진행 일정
  *  showcases/{id}                  베스트 사례 (+ photos 하위 컬렉션)
@@ -27,9 +29,11 @@ import {
   getDocs,
   getFirestore,
   limit,
+  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
+  setDoc,
   startAfter,
   Timestamp,
   updateDoc,
@@ -91,9 +95,34 @@ const requestModel = (snap) => {
     thumb: d.thumb,
     uid: d.uid,
     sample: d.sample === true,
+    // v3 필드: 이전 문서에는 없으므로 기본값으로 보정 (하위 호환)
+    customerType: d.customerType ?? 'home',
+    urgency: d.urgency ?? 'normal',
+    business: d.business ?? null,
+    visitDate: d.visitDate ?? '',
+    statusUpdatedAt: toDate(d.statusUpdatedAt) ?? toDate(d.createdAt) ?? new Date(),
     createdAt: toDate(d.createdAt) ?? new Date(),
   };
 };
+
+/** 상태 변경 공통 패치: 규칙이 요구하는 statusUpdatedAt·visitDate·completedAt 을 항상 함께 기록 */
+const statusPatch = (status, visitDate = '') => ({
+  status,
+  visitDate: status === 'visit' ? visitDate : visitDate || '',
+  completedAt: status === 'done' ? serverTimestamp() : null,
+  statusUpdatedAt: serverTimestamp(),
+});
+
+/** 공개 문서에 들어갈 업체 정보 (상호는 비공개 문서로 분리) */
+const businessPayload = (input) =>
+  input.customerType === 'business'
+    ? {
+        phase: input.phase,
+        capacityKw: input.capacityKw === '' || input.capacityKw == null ? null : Number(input.capacityKw),
+        availableTime: (input.availableTime || '').trim(),
+        hasDrawing: Boolean(input.drawing),
+      }
+    : null;
 
 const scheduleModel = (snap) => ({ id: snap.id, ...snap.data(), createdAt: toDate(snap.data().createdAt) });
 const reviewModel = (snap) => ({ id: snap.id, ...snap.data(), createdAt: toDate(snap.data().createdAt) ?? new Date() });
@@ -177,8 +206,36 @@ const requestsApi = {
   getContact: (id) =>
     run(async () => {
       const snap = await getDoc(doc(db, 'requests', id, 'private', 'contact'));
-      return snap.exists() ? snap.data().phone : '';
+      return snap.exists()
+        ? { phone: snap.data().phone ?? '', companyName: snap.data().companyName ?? '' }
+        : { phone: '', companyName: '' };
     }, '연락처를 불러오지 못했습니다.'),
+
+  /** 업체 도면 PDF (작성자 또는 관리자) */
+  getDrawing: (id) =>
+    run(async () => {
+      const snap = await getDoc(doc(db, 'requests', id, 'private', 'drawing'));
+      return snap.exists() ? snap.data() : null;
+    }, '도면을 불러오지 못했습니다.'),
+
+  /**
+   * 실시간 구독: 내가 올린 의뢰 (상태 변경 알림용).
+   * uid 동등 조건만 쓰므로 단일 필드 자동 색인으로 충분하다 (정렬은 클라이언트).
+   */
+  subscribeMine: (uid, onChange, onError) =>
+    onSnapshot(
+      query(collection(db, 'requests'), where('uid', '==', uid), limit(30)),
+      (snap) => onChange(snap.docs.map(requestModel).sort((a, b) => b.createdAt - a.createdAt)),
+      (e) => onError?.(wrap(e, '내 의뢰를 불러오지 못했습니다.')),
+    ),
+
+  /** 실시간 구독: 접수 상태 의뢰 (관리자 신규 의뢰 알림용, status+createdAt 복합 색인 사용) */
+  subscribeOpen: (onChange, onError) =>
+    onSnapshot(
+      query(collection(db, 'requests'), where('status', '==', 'open'), orderBy('createdAt', 'desc'), limit(30)),
+      (snap) => onChange(snap.docs.map(requestModel)),
+      (e) => onError?.(wrap(e, '신규 의뢰를 불러오지 못했습니다.')),
+    ),
 
   create: (input, photos) =>
     run(async () => {
@@ -200,12 +257,24 @@ const requestsApi = {
         uid,
         createdAt: serverTimestamp(),
         sample: false,
+        customerType: input.customerType,
+        urgency: input.urgency,
+        business: businessPayload(input),
+        statusUpdatedAt: serverTimestamp(),
+        visitDate: '',
       });
       photos.forEach((p, i) => batch.set(doc(db, 'requests', ref.id, 'photos', String(i)), { data: p.full }));
       batch.set(doc(db, 'requests', ref.id, 'private', 'contact'), {
         phone: normalizePhone(input.phone),
         consentAt: serverTimestamp(),
+        ...(input.customerType === 'business' ? { companyName: input.companyName.trim() } : {}),
       });
+      if (input.customerType === 'business' && input.drawing) {
+        batch.set(doc(db, 'requests', ref.id, 'private', 'drawing'), {
+          name: input.drawing.name,
+          data: input.drawing.dataUrl,
+        });
+      }
       batch.set(doc(db, 'rateLimits', uid), { lastPostAt: serverTimestamp() });
       await batch.commit();
       return ref.id;
@@ -234,6 +303,11 @@ const requestsApi = {
         uid,
         createdAt: Timestamp.fromDate(createdAt),
         sample: true,
+        customerType: input.customerType ?? 'home',
+        urgency: input.urgency ?? 'normal',
+        business: input.business ?? null,
+        statusUpdatedAt: Timestamp.fromDate(completedAt ?? createdAt),
+        visitDate: input.visitDate ?? '',
       });
       photos.forEach((p, i) => batch.set(doc(db, 'requests', ref.id, 'photos', String(i)), { data: p.full }));
       await batch.commit();
@@ -247,14 +321,10 @@ const requestsApi = {
       return snap.docs.map(requestModel);
     }, '예시 의뢰를 불러오지 못했습니다.'),
 
-  /** 관리자 전용: 접수 → 진행 중 → 해결 완료 */
-  setStatus: (id, status) =>
+  /** 관리자 전용: 6단계 상태 변경. 방문 예정이면 방문일도 함께 기록 */
+  setStatus: (id, status, { visitDate = '' } = {}) =>
     run(
-      () =>
-        updateDoc(doc(db, 'requests', id), {
-          status,
-          completedAt: status === 'done' ? serverTimestamp() : null,
-        }),
+      () => updateDoc(doc(db, 'requests', id), statusPatch(status, visitDate)),
       '상태를 변경하지 못했습니다.',
     ),
 
@@ -266,6 +336,7 @@ const requestsApi = {
         batch.delete(doc(db, 'requests', request.id, 'photos', String(i)));
       }
       batch.delete(doc(db, 'requests', request.id, 'private', 'contact'));
+      batch.delete(doc(db, 'requests', request.id, 'private', 'drawing')); // 없으면 무시됨
       const review = await getDoc(doc(db, 'reviews', request.id));
       if (review.exists()) batch.delete(review.ref);
       batch.delete(doc(db, 'requests', request.id));
@@ -345,7 +416,7 @@ const schedulesApi = {
       batch.set(ref, { ...schedulePayload(input), createdAt: serverTimestamp() });
       const linked = input.requestId ? await getDoc(doc(db, 'requests', input.requestId)) : null;
       if (linked?.exists() && linked.data().status !== 'done') {
-        batch.update(linked.ref, { status: 'progress', completedAt: null });
+        batch.update(linked.ref, statusPatch('progress', linked.data().visitDate ?? ''));
       }
       await batch.commit();
       return ref.id;
@@ -366,7 +437,7 @@ const schedulesApi = {
       // 연결된 의뢰가 이미 삭제됐을 수 있으므로 존재할 때만 함께 갱신
       const linked = schedule.requestId ? await getDoc(doc(db, 'requests', schedule.requestId)) : null;
       if (linked?.exists()) {
-        batch.update(linked.ref, { status: 'done', completedAt: serverTimestamp() });
+        batch.update(linked.ref, statusPatch('done', linked.data().visitDate ?? ''));
       }
       await batch.commit();
     }, '작업 종료 처리에 실패했습니다.'),
@@ -399,8 +470,9 @@ const showcasesApi = {
         category: input.category,
         region: input.region.trim(),
         photoCount: photos.length,
-        thumb: photos[0]?.thumb ?? '',
+        thumb: (photos[input.beforeCount ?? 0] ?? photos[0])?.thumb ?? '', // 대표 이미지는 작업 후 사진
         requestId: input.requestId || '',
+        beforeCount: input.beforeCount ?? 0,
         review: input.review
           ? { rating: input.review.rating, content: input.review.content, nickname: input.review.nickname }
           : null,
@@ -422,6 +494,21 @@ const showcasesApi = {
     }, '베스트 사례를 삭제하지 못했습니다.'),
 };
 
+// ───────────────────────── 이용 안내 설정 ─────────────────────────
+const settingsApi = {
+  get: () =>
+    run(async () => {
+      const snap = await getDoc(doc(db, 'settings', 'business'));
+      return snap.exists() ? snap.data() : null;
+    }, '이용 안내를 불러오지 못했습니다.'),
+
+  save: (data) =>
+    run(
+      () => setDoc(doc(db, 'settings', 'business'), { ...data, updatedAt: serverTimestamp() }),
+      '이용 안내를 저장하지 못했습니다.',
+    ),
+};
+
 export const firebaseRepository = {
   mode: 'firebase',
   auth: authApi,
@@ -429,4 +516,5 @@ export const firebaseRepository = {
   reviews: reviewsApi,
   schedules: schedulesApi,
   showcases: showcasesApi,
+  settings: settingsApi,
 };

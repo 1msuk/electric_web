@@ -5,7 +5,9 @@
  * - 실제 기업명은 쓰지 않고 지역 + 업종 + ○○ 표기만 사용한다.
  * - 연락처·후기는 만들지 않는다 (가짜 후기는 고객을 오도하므로 생성하지 않음).
  *
+ * 모두 업체(공장·상가·인테리어) 의뢰이며, 상태는 6단계(접수·상담·방문 예정·견적·작업·완료)에 고르게 분포한다.
  * hoursAgo: 등록 시각을 현재로부터 몇 시간 전으로 둘지 (게시판 정렬을 자연스럽게)
+ * visitInDays: 방문 예정 단계일 때 오늘로부터 며칠 뒤 방문인지
  * photos: public/samples/ 의 일러스트 파일명
  */
 export const SAMPLE_REQUESTS = [
@@ -16,7 +18,9 @@ export const SAMPLE_REQUESTS = [
     region: '칠곡군 왜관읍',
     description:
       'CNC 선반 2대 추가 입고 예정이라 기존 분전반 용량이 부족합니다. 3상 동력용 분기 회로 4개 증설과 차단기 교체 견적 부탁드립니다. 주말 작업 희망합니다.',
-    status: 'progress',
+    status: 'quote',
+    urgency: 'soon',
+    business: { phase: 'three', capacityKw: 75, availableTime: '주말 작업 희망', hasDrawing: false },
     hoursAgo: 30,
     preferredInDays: 5,
     photos: ['panel-1', 'factory-control'],
@@ -28,7 +32,9 @@ export const SAMPLE_REQUESTS = [
     region: '대구 중구 삼덕동',
     description:
       '30평 카페 인테리어 공사 중입니다. 주방 동력(커피머신, 제빙기) 전용 회로와 홀 콘센트 배선, 간판 전원까지 전기 공정 협력 업체를 찾고 있습니다. 도면 공유 가능합니다.',
-    status: 'open',
+    status: 'consult',
+    urgency: 'normal',
+    business: { phase: 'single', capacityKw: 20, availableTime: '인테리어 공정에 맞춰 협의', hasDrawing: false },
     hoursAgo: 3,
     preferredInDays: 10,
     photos: ['cable-tray'],
@@ -41,6 +47,8 @@ export const SAMPLE_REQUESTS = [
     description:
       '비 오는 날마다 2동 누전차단기가 떨어져 생산이 멈춥니다. 절연저항 측정과 원인 회로 확인 부탁드립니다. 급한 건이라 빠른 방문 원합니다.',
     status: 'done',
+    urgency: 'emergency',
+    business: { phase: 'three', capacityKw: null, availableTime: '즉시 가능', hasDrawing: false },
     hoursAgo: 220,
     photos: ['tester', 'panel-2'],
   },
@@ -52,6 +60,8 @@ export const SAMPLE_REQUESTS = [
     description:
       '대형 컨벡션 오븐으로 교체하면서 전용 콘센트(32A)가 필요합니다. 기존 콘센트 2개는 접지가 불량한 것 같아 함께 점검 부탁드려요.',
     status: 'open',
+    urgency: 'soon',
+    business: { phase: 'single', capacityKw: 8, availableTime: '영업 전 오전 7~10시', hasDrawing: false },
     hoursAgo: 8,
     photos: ['outlet'],
   },
@@ -63,6 +73,8 @@ export const SAMPLE_REQUESTS = [
     description:
       '창고 천장 높이 약 9m, 메탈할라이드 등 24개를 LED 투광등으로 교체하려고 합니다. 고소작업차 필요 여부와 전체 견적 문의드립니다.',
     status: 'progress',
+    urgency: 'normal',
+    business: { phase: 'three', capacityKw: 12, availableTime: '주말 전일', hasDrawing: false },
     hoursAgo: 52,
     preferredInDays: 3,
     photos: ['led-2'],
@@ -75,6 +87,8 @@ export const SAMPLE_REQUESTS = [
     description:
       '매장 레이아웃 변경으로 트랙 레일 2줄 추가와 스포트 조명 12개 재배치가 필요합니다. 인테리어 마감 일정에 맞춰 야간 작업 가능한 업체 찾습니다.',
     status: 'done',
+    urgency: 'normal',
+    business: { phase: 'single', capacityKw: null, availableTime: '야간 22시 이후', hasDrawing: false },
     hoursAgo: 160,
     photos: ['store-light'],
   },
@@ -86,6 +100,8 @@ export const SAMPLE_REQUESTS = [
     description:
       '작업장 동선 변경으로 용접기 6대 전원 위치를 옮겨야 합니다. 천장 케이블 트레이 약 40m 신설 포함 견적 부탁드립니다.',
     status: 'open',
+    urgency: 'normal',
+    business: { phase: 'three', capacityKw: 120, availableTime: '평일 18시 이후', hasDrawing: false },
     hoursAgo: 14,
     preferredInDays: 14,
     photos: ['cable-tray', 'factory-control'],
@@ -98,6 +114,8 @@ export const SAMPLE_REQUESTS = [
     description:
       '진료실 리모델링에 맞춰 노후 분전반 교체와 회로 정리를 원합니다. 진료 장비가 많아 회로별 라벨링까지 꼼꼼히 부탁드려요. 휴진일 작업 희망.',
     status: 'done',
+    urgency: 'normal',
+    business: { phase: 'single', capacityKw: 30, availableTime: '휴진일 (일요일)', hasDrawing: false },
     hoursAgo: 300,
     photos: ['panel-2'],
   },
@@ -108,7 +126,9 @@ export const SAMPLE_REQUESTS = [
     region: '대구 동구 신암동',
     description:
       '4층 상가주택 신축 현장입니다. 인입부터 세대 분전반, 공용부 조명까지 전기 공정 전체 협력 가능한 업체 연락 부탁드립니다. 공정표 공유 가능합니다.',
-    status: 'open',
+    status: 'consult',
+    urgency: 'normal',
+    business: { phase: 'three', capacityKw: null, availableTime: '공정표 기준 협의', hasDrawing: false },
     hoursAgo: 26,
     photos: [],
   },
@@ -119,7 +139,10 @@ export const SAMPLE_REQUESTS = [
     region: '경산시 진량읍',
     description:
       '새벽마다 냉동창고 쪽 전원이 내려갑니다. 컴프레서 기동 전류 문제인지 확인이 필요합니다. 재고 손실 우려가 있어 긴급 점검 요청드립니다.',
-    status: 'progress',
+    status: 'visit',
+    urgency: 'emergency',
+    business: { phase: 'three', capacityKw: 45, availableTime: '24시간 가능', hasDrawing: false },
+    visitInDays: 1,
     hoursAgo: 20,
     preferredInDays: 1,
     photos: ['tester'],
@@ -131,7 +154,10 @@ export const SAMPLE_REQUESTS = [
     region: '대구 달서구 상인동',
     description:
       '좌석 20석 증설 예정이라 바닥 콘센트와 회로 증설이 필요합니다. 영업 중이라 새벽 시간대 작업 가능 여부 알려주세요.',
-    status: 'open',
+    status: 'visit',
+    urgency: 'normal',
+    business: { phase: 'single', capacityKw: 15, availableTime: '새벽 2~8시', hasDrawing: false },
+    visitInDays: 3,
     hoursAgo: 40,
     photos: ['outlet'],
   },
@@ -143,6 +169,8 @@ export const SAMPLE_REQUESTS = [
     description:
       '3개 층 사무실 형광등 약 120개를 LED 평판등으로 교체하려 합니다. 층별로 나눠 주말 작업 가능한지, 전체 견적 부탁드립니다.',
     status: 'done',
+    urgency: 'normal',
+    business: { phase: 'single', capacityKw: null, availableTime: '주말', hasDrawing: false },
     hoursAgo: 410,
     photos: ['led-1'],
   },
@@ -154,6 +182,8 @@ export const SAMPLE_REQUESTS = [
     description:
       '34평 아파트 전체 리모델링입니다. 주방 아일랜드 콘센트 신설, 거실 간접조명 배선, 세대 분전반 교체까지 협력 부탁드립니다. 다음 달 착공 예정.',
     status: 'open',
+    urgency: 'normal',
+    business: { phase: 'single', capacityKw: null, availableTime: '다음 달 착공 이후', hasDrawing: false },
     hoursAgo: 5,
     preferredInDays: 20,
     photos: ['panel-1'],
@@ -166,6 +196,8 @@ export const SAMPLE_REQUESTS = [
     description:
       '사출기 3호기 제어반 차단기가 과열 흔적이 있습니다. 동일 사양 교체와 단자 조임 점검 부탁드립니다.',
     status: 'done',
+    urgency: 'soon',
+    business: { phase: 'three', capacityKw: null, availableTime: '정기 보수일', hasDrawing: false },
     hoursAgo: 190,
     photos: ['factory-control', 'panel-1'],
   },
@@ -177,6 +209,8 @@ export const SAMPLE_REQUESTS = [
     description:
       '드라이기 여러 대를 동시에 쓰면 차단기가 내려갑니다. 회로 분리나 용량 증설이 필요한지 점검 부탁드려요.',
     status: 'open',
+    urgency: 'soon',
+    business: { phase: 'single', capacityKw: null, availableTime: '휴무일 화요일', hasDrawing: false },
     hoursAgo: 11,
     photos: [],
   },
@@ -188,6 +222,8 @@ export const SAMPLE_REQUESTS = [
     description:
       '2주식 리프트 1대 추가 설치로 3상 동력 배선이 필요합니다. 기존 분전반에서 분기 가능한지 확인 부탁드립니다.',
     status: 'progress',
+    urgency: 'normal',
+    business: { phase: 'three', capacityKw: 7.5, availableTime: '평일 주간', hasDrawing: false },
     hoursAgo: 70,
     preferredInDays: 2,
     photos: ['cable-tray'],
@@ -199,7 +235,9 @@ export const SAMPLE_REQUESTS = [
     region: '칠곡군 동명면',
     description:
       '목공 작업대 위 조명이 어두워 LED 바 조명 4개와 작업대별 콘센트를 추가하고 싶습니다. 소규모 작업도 가능하신지요?',
-    status: 'open',
+    status: 'quote',
+    urgency: 'normal',
+    business: { phase: 'single', capacityKw: null, availableTime: '주말 오후', hasDrawing: false },
     hoursAgo: 60,
     photos: ['led-1'],
   },
@@ -211,6 +249,8 @@ export const SAMPLE_REQUESTS = [
     description:
       '런닝머신 구역에서 가끔 찌릿한 느낌이 있다는 회원 민원이 있습니다. 접지 상태와 누전 여부 점검 부탁드립니다.',
     status: 'done',
+    urgency: 'emergency',
+    business: { phase: 'single', capacityKw: null, availableTime: '오전 10시 이전', hasDrawing: false },
     hoursAgo: 260,
     photos: ['tester'],
   },
@@ -222,6 +262,8 @@ export const SAMPLE_REQUESTS = [
     description:
       '신규 음식점 인테리어 마무리 단계입니다. 돌출 간판 전원과 외부 벽부등 6개, 타이머 설치까지 협력 부탁드립니다.',
     status: 'progress',
+    urgency: 'soon',
+    business: { phase: 'single', capacityKw: null, availableTime: '오픈 전 마감 필요', hasDrawing: false },
     hoursAgo: 90,
     preferredInDays: 4,
     photos: ['store-light'],
@@ -233,7 +275,9 @@ export const SAMPLE_REQUESTS = [
     region: '칠곡군 약목면',
     description:
       '선별기와 컨베이어 동력반이 20년 넘어 부품 수급이 어렵습니다. 동력반 교체와 비상정지 회로 정비까지 견적 부탁드립니다.',
-    status: 'open',
+    status: 'consult',
+    urgency: 'normal',
+    business: { phase: 'three', capacityKw: 55, availableTime: '수확기 이후', hasDrawing: false },
     hoursAgo: 100,
     photos: ['panel-2', 'factory-control'],
   },

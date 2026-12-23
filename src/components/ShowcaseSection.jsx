@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext.jsx';
-import { useAsyncList } from '../hooks/useAsyncList.js';
 import { CATEGORY_MAP } from '../lib/validators.js';
+import BeforeAfter from './BeforeAfter.jsx';
 import { PinIcon } from './Icons.jsx';
 import Modal from './Modal.jsx';
 import { SectionHead, StarRating } from './common.jsx';
@@ -39,15 +39,26 @@ function ShowcaseDetail({ showcase, onClose }) {
   return (
     <Modal title={showcase.title} onClose={onClose} wide>
       <article className="detail">
-        {showcase.photoCount > 0 && (
-          <div className="gallery">
-            {(photos.length ? photos : [showcase.thumb]).map((src, i) => (
-              <div key={i} className="gallery-item">
-                <img src={src} alt={`시공 사진 ${i + 1}`} />
-              </div>
-            ))}
-          </div>
-        )}
+        {(() => {
+          const list = photos.length ? photos : showcase.thumb ? [showcase.thumb] : [];
+          const bc = showcase.beforeCount ?? 0;
+          const hasPair = photos.length > bc && bc > 0;
+          return (
+            <>
+              {/* 작업 전·후 사진이 모두 있으면 비교 슬라이더, 나머지는 갤러리 */}
+              {hasPair && <BeforeAfter before={photos[0]} after={photos[bc]} />}
+              {(hasPair ? list.slice(bc + 1) : list).length > 0 && (
+                <div className="gallery">
+                  {(hasPair ? list.slice(bc + 1) : list).map((src, i) => (
+                    <div key={i} className="gallery-item">
+                      <img src={src} alt={`시공 사진 ${i + 1}`} />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          );
+        })()}
         <div className="card-meta">
           <span className="badge badge--best">BEST</span>
           <span className="chip-mini">{CATEGORY_MAP[showcase.category]?.label}</span>
@@ -78,9 +89,8 @@ function ShowcaseDetail({ showcase, onClose }) {
 }
 
 /** 홈 상단 홍보 섹션: 관리자가 선정한 베스트 시공 사례 */
-export default function ShowcaseSection({ stats }) {
-  const { repo, dataVersion } = useApp();
-  const { items, loading } = useAsyncList(() => repo?.showcases.list(), [repo, dataVersion]);
+export default function ShowcaseSection({ stats, showcases }) {
+  const { items, loading } = showcases;
   const [open, setOpen] = useState(null);
 
   if (!loading && items.length === 0) return null;
@@ -116,6 +126,9 @@ export default function ShowcaseSection({ stats }) {
                 <div className="showcase-media">
                   {s.thumb ? <img src={s.thumb} alt="" loading="lazy" /> : <span>{CATEGORY_MAP[s.category]?.emoji}</span>}
                   <span className="badge badge--best showcase-badge">BEST</span>
+                  {(s.beforeCount ?? 0) > 0 && s.photoCount > s.beforeCount && (
+                    <span className="badge badge--ba showcase-badge-ba">전·후 비교</span>
+                  )}
                 </div>
                 <div className="showcase-body">
                   <p className="showcase-cat">

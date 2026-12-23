@@ -1,9 +1,8 @@
-import { CATEGORIES } from '../lib/validators.js';
 import { PhoneIcon } from './Icons.jsx';
 
 /** 첫 화면: 큰 헤드라인 + 두 개의 알약형 CTA (애플 제품 페이지 문법) */
-export default function Hero({ business, onCreate }) {
-  const tel = business.phone.replace(/[^\d+]/g, '');
+export default function Hero({ business, phone, onCreate, onEmergency }) {
+  const tel = (phone || '').replace(/[^\d+]/g, '');
   return (
     <header className="hero" id="top">
       <div className="hero-glow" aria-hidden="true" />
@@ -18,7 +17,7 @@ export default function Hero({ business, onCreate }) {
         <br className="br-desktop" /> {business.name}에서 내용을 확인하고 직접 연락드립니다.
       </p>
       <div className="hero-cta">
-        <button type="button" className="btn btn-primary btn-lg" onClick={onCreate}>
+        <button type="button" className="btn btn-primary btn-lg" onClick={() => onCreate()}>
           작업 의뢰하기
         </button>
         <a href="#board" className="btn btn-ghost btn-lg">
@@ -27,20 +26,13 @@ export default function Hero({ business, onCreate }) {
       </div>
       {tel && (
         <a className="hero-phone" href={`tel:${tel}`}>
-          <PhoneIcon width={16} height={16} /> 급하시면 전화 상담 {business.phone}
+          <PhoneIcon width={16} height={16} /> 급하시면 전화 상담 {phone}
         </a>
       )}
+      <button type="button" className="hero-sos" onClick={onEmergency}>
+        ⚠️ 타는 냄새·스파크·정전 같은 긴급 상황인가요?
+      </button>
 
-      <section className="services" id="services" aria-label="제공 서비스">
-        {CATEGORIES.filter((c) => c.id !== 'etc').map((c) => (
-          <div key={c.id} className="service-tile">
-            <span className="service-emoji" aria-hidden="true">
-              {c.emoji}
-            </span>
-            <span>{c.label}</span>
-          </div>
-        ))}
-      </section>
     </header>
   );
 }

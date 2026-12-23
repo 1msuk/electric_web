@@ -13,6 +13,7 @@ const KEYS = {
   reviews: 'wonseok.demo.reviews.v1',
   schedules: 'wonseok.demo.schedules.v1',
   showcases: 'wonseok.demo.showcases.v1',
+  settings: 'wonseok.demo.settings.v1',
   uid: 'wonseok.demo.uid',
   admin: 'wonseok.demo.admin', // sessionStorage: 탭을 닫으면 관리자 세션 종료
 };
@@ -81,7 +82,40 @@ const authApi = {
 };
 
 // ───────── 의뢰 ─────────
-const hydrateRequest = (r) => ({ ...withDates(r, 'createdAt', 'completedAt'), photos: undefined });
+const hydrateRequest = (r) => ({
+  ...withDates(r, 'createdAt', 'completedAt', 'statusUpdatedAt'),
+  customerType: r.customerType ?? 'home',
+  urgency: r.urgency ?? 'normal',
+  business: r.business ?? null,
+  visitDate: r.visitDate ?? '',
+  statusUpdatedAt: new Date(r.statusUpdatedAt ?? r.createdAt),
+  photos: undefined,
+  drawing: undefined,
+  companyName: undefined,
+});
+
+const businessPayload = (input) =>
+  input.customerType === 'business'
+    ? {
+        phase: input.phase,
+        capacityKw: input.capacityKw === '' || input.capacityKw == null ? null : Number(input.capacityKw),
+        availableTime: (input.availableTime || '').trim(),
+        hasDrawing: Boolean(input.drawing),
+      }
+    : null;
+
+/** 다른 탭/같은 탭의 변경을 구독자에게 알리기 위한 간단한 이벤트 버스 */
+const requestListeners = new Set();
+const notifyRequests = () => requestListeners.forEach((fn) => fn());
+window.addEventListener('storage', (e) => {
+  if (e.key === KEYS.requests) notifyRequests();
+});
+function subscribe(compute, onChange) {
+  const fire = () => onChange(compute());
+  requestListeners.add(fire);
+  fire();
+  return () => requestListeners.delete(fire);
+}
 
 const requestsApi = {
   async list({ category = 'all', status = 'all', cursor = null, pageSize = 12 } = {}) {
@@ -108,8 +142,37 @@ const requestsApi = {
     return read(KEYS.requests).filter((r) => r.status === 'done').length;
   },
 
-  async getContact() {
-    return ''; // 데모 모드는 연락처를 저장하지 않음
+  async getContact(id) {
+    // 데모 모드는 연락처(전화번호)를 저장하지 않는다. 상호만 보관.
+    const r = read(KEYS.requests).find((x) => x.id === id);
+    return { phone: '', companyName: r?.companyName ?? '' };
+  },
+
+  async getDrawing(id) {
+    return read(KEYS.requests).find((x) => x.id === id)?.drawing ?? null;
+  },
+
+  subscribeMine(uid, onChange) {
+    return subscribe(
+      () =>
+        read(KEYS.requests)
+          .filter((r) => r.uid === uid)
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+          .map(hydrateRequest),
+      onChange,
+    );
+  },
+
+  subscribeOpen(onChange) {
+    return subscribe(
+      () =>
+        read(KEYS.requests)
+          .filter((r) => r.status === 'open')
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+          .slice(0, 30)
+          .map(hydrateRequest),
+      onChange,
+    );
   },
 
   async create(input, photos) {
@@ -136,8 +199,18 @@ const requestsApi = {
       uid,
       createdAt: new Date().toISOString(),
       sample: false,
+      customerType: input.customerType,
+      urgency: input.urgency,
+      business: businessPayload(input),
+      statusUpdatedAt: new Date().toISOString(),
+      visitDate: '',
+      companyName: input.customerType === 'business' ? input.companyName.trim() : '',
+      drawing: input.customerType === 'business' && input.drawing
+        ? { name: input.drawing.name, data: input.drawing.dataUrl }
+        : null,
     });
     write(KEYS.requests, all);
+    notifyRequests();
     return id;
   },
 
@@ -156,8 +229,14 @@ const requestsApi = {
       uid: current().uid,
       createdAt: createdAt.toISOString(),
       sample: true,
+      customerType: input.customerType ?? 'home',
+      urgency: input.urgency ?? 'normal',
+      business: input.business ?? null,
+      statusUpdatedAt: (completedAt ?? createdAt).toISOString(),
+      visitDate: input.visitDate ?? '',
     });
     write(KEYS.requests, all);
+    notifyRequests();
     return id;
   },
 
@@ -165,14 +244,17 @@ const requestsApi = {
     return read(KEYS.requests).filter((r) => r.sample).map(hydrateRequest);
   },
 
-  async setStatus(id, status) {
+  async setStatus(id, status, { visitDate = '' } = {}) {
     requireAdmin();
     const all = read(KEYS.requests);
     const t = all.find((r) => r.id === id);
     if (!t) throw new RepositoryError('의뢰를 찾을 수 없습니다.');
     t.status = status;
+    t.visitDate = visitDate || '';
     t.completedAt = status === 'done' ? new Date().toISOString() : null;
+    t.statusUpdatedAt = new Date().toISOString();
     write(KEYS.requests, all);
+    notifyRequests();
   },
 
   async remove(request) {
@@ -182,6 +264,7 @@ const requestsApi = {
     if (!t || (!s.isAdmin && t.uid !== s.uid)) throw new RepositoryError('권한이 없습니다.', 'permission-denied');
     write(KEYS.requests, all.filter((r) => r.id !== request.id));
     write(KEYS.reviews, read(KEYS.reviews).filter((r) => r.id !== request.id));
+    notifyRequests();
   },
 };
 
@@ -259,7 +342,9 @@ const schedulesApi = {
       const r = reqs.find((x) => x.id === input.requestId);
       if (r && r.status !== 'done') {
         r.status = 'progress';
+        r.statusUpdatedAt = new Date().toISOString();
         write(KEYS.requests, reqs);
+        notifyRequests();
       }
     }
     return id;
@@ -275,7 +360,8 @@ const schedulesApi = {
   async finish(schedule) {
     await this.update(schedule, { status: 'finished' });
     if (schedule.requestId && (await requestsApi.get(schedule.requestId))) {
-      await requestsApi.setStatus(schedule.requestId, 'done');
+      const linked = await requestsApi.get(schedule.requestId);
+      await requestsApi.setStatus(schedule.requestId, 'done', { visitDate: linked?.visitDate ?? '' });
     }
   },
   async remove(id) {
@@ -306,9 +392,10 @@ const showcasesApi = {
       category: input.category,
       region: input.region.trim(),
       photoCount: photos.length,
-      thumb: photos[0]?.thumb ?? '',
+      thumb: (photos[input.beforeCount ?? 0] ?? photos[0])?.thumb ?? '', // 대표 이미지는 작업 후 사진
       photos: photos.map((p) => p.full),
       requestId: input.requestId || '',
+      beforeCount: input.beforeCount ?? 0,
       review: input.review
         ? { rating: input.review.rating, content: input.review.content, nickname: input.review.nickname }
         : null,
@@ -323,6 +410,25 @@ const showcasesApi = {
   },
 };
 
+// ───────── 이용 안내 설정 ─────────
+const settingsApi = {
+  async get() {
+    try {
+      return JSON.parse(localStorage.getItem(KEYS.settings) || 'null');
+    } catch {
+      return null;
+    }
+  },
+  async save(data) {
+    requireAdmin();
+    try {
+      localStorage.setItem(KEYS.settings, JSON.stringify({ ...data, updatedAt: new Date().toISOString() }));
+    } catch {
+      throw new RepositoryError('브라우저 저장소에 기록하지 못했습니다.');
+    }
+  },
+};
+
 export const localRepository = {
   mode: 'demo',
   auth: authApi,
@@ -330,4 +436,5 @@ export const localRepository = {
   reviews: reviewsApi,
   schedules: schedulesApi,
   showcases: showcasesApi,
+  settings: settingsApi,
 };

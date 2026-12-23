@@ -18,7 +18,8 @@ export default function ShowcaseForm({ fromRequest, onClose }) {
     category: fromRequest?.category ?? '',
     region: fromRequest?.region ?? '',
     requestId: fromRequest?.id ?? '',
-    photos: [],
+    before: [], // 작업 전 (최대 1장)
+    after: [], // 작업 후 (최대 2장)
   });
   const [review, setReview] = useState(null);
   const [includeReview, setIncludeReview] = useState(true);
@@ -35,12 +36,16 @@ export default function ShowcaseForm({ fromRequest, onClose }) {
   const submit = async (e) => {
     e.preventDefault();
     if (busy) return;
-    const found = validateShowcaseInput(form);
+    const photos = [...form.before, ...form.after];
+    const found = validateShowcaseInput({ ...form, photos });
     setErrors(found);
     if (Object.keys(found).length) return;
     setBusy(true);
     try {
-      await repo.showcases.create({ ...form, review: includeReview ? review : null }, form.photos);
+      await repo.showcases.create(
+        { ...form, beforeCount: form.before.length, review: includeReview ? review : null },
+        photos,
+      );
       notify('베스트 사례로 등록했어요. 홈 상단에 노출됩니다.');
       invalidate();
       onClose();
@@ -89,10 +94,17 @@ export default function ShowcaseForm({ fromRequest, onClose }) {
             {...ariaFor(errors, 'summary')}
           />
         </Field>
-        <div className="field">
-          <span className="label">시공 사진 (작업 전·후, 최대 3장)</span>
-          <PhotoPicker photos={form.photos} onChange={(photos) => setForm((f) => ({ ...f, photos }))} disabled={busy} />
+        <div className="form-row">
+          <div className="field">
+            <span className="label">작업 전 사진 (1장)</span>
+            <PhotoPicker max={1} photos={form.before} onChange={(before) => setForm((f) => ({ ...f, before }))} disabled={busy} />
+          </div>
+          <div className="field">
+            <span className="label">작업 후 사진 (최대 2장)</span>
+            <PhotoPicker max={2} photos={form.after} onChange={(after) => setForm((f) => ({ ...f, after }))} disabled={busy} />
+          </div>
         </div>
+        <p className="hint">전·후 사진을 모두 올리면 홈 화면에서 슬라이드로 비교할 수 있어요.</p>
         {review && (
           <label className="consent">
             <input type="checkbox" checked={includeReview} onChange={(e) => setIncludeReview(e.target.checked)} />

@@ -23,23 +23,41 @@ export function StatusBadge({ status }) {
   return <span className={`badge badge--${status}`}>{STATUS_MAP[status]?.label ?? '접수'}</span>;
 }
 
-/** 접수 → 진행 중 → 해결 완료 단계 표시 */
-export function StatusStepper({ status }) {
-  const current = STATUSES.findIndex((s) => s.id === status);
+/** 긴급도 배지: 일반은 표시하지 않는다 */
+export function UrgencyBadge({ urgency }) {
+  if (urgency === 'emergency') return <span className="badge badge--emergency">긴급</span>;
+  if (urgency === 'soon') return <span className="badge badge--soon">빠른 방문</span>;
+  return null;
+}
+
+/**
+ * 6단계 진행 표시: 접수 → 상담 → 방문 예정 → 견적 → 작업 → 완료
+ * 모바일에서는 현재 단계 라벨만 강조하고 나머지는 점으로 줄여 보여준다.
+ */
+export function StatusStepper({ status, visitDate }) {
+  const current = Math.max(0, STATUSES.findIndex((s) => s.id === status));
+  const info = STATUSES[current];
   return (
-    <ol className="stepper" aria-label={`진행 상태: ${STATUS_MAP[status]?.label}`}>
-      {STATUSES.map((s, i) => (
-        <li
-          key={s.id}
-          className={`step${i <= current ? ' step--on' : ''}${i === current ? ' step--current' : ''}`}
-        >
-          <span className="step-dot" aria-hidden="true">
-            {i < current || status === 'done' ? '✓' : i + 1}
-          </span>
-          <span className="step-label">{s.label}</span>
-        </li>
-      ))}
-    </ol>
+    <div className="stepper-wrap">
+      <ol className="stepper" style={{ '--steps': STATUSES.length }} aria-label={`진행 상태: ${info.label}`}>
+        {STATUSES.map((s, i) => (
+          <li
+            key={s.id}
+            className={`step${i <= current ? ' step--on' : ''}${i === current ? ' step--current' : ''}`}
+            aria-current={i === current ? 'step' : undefined}
+          >
+            <span className="step-dot" aria-hidden="true">
+              {i < current || status === 'done' ? '✓' : i + 1}
+            </span>
+            <span className="step-label">{s.short}</span>
+          </li>
+        ))}
+      </ol>
+      <p className="stepper-desc">
+        <strong>{info.label}</strong> · {info.desc}
+        {status === 'visit' && visitDate ? ` 방문 예정일: ${formatDate(visitDate)}` : ''}
+      </p>
+    </div>
   );
 }
 
